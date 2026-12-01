@@ -21,6 +21,7 @@ use App\Modules\Parcel\Http\Controllers\ParcelController;
 use App\Modules\Parcel\Http\Controllers\PublicTrackingController;
 use App\Modules\Parcel\Http\Controllers\ScanController;
 use App\Modules\Pickup\Http\Controllers\PickupController;
+use App\Modules\Pricing\Http\Controllers\PricingController;
 use App\Modules\Report\Http\Controllers\DashboardController;
 use App\Modules\Settlement\Http\Controllers\SettlementController;
 use App\Modules\System\Http\Controllers\SettingController;
@@ -174,4 +175,16 @@ Route::middleware(['auth', 'active', '2fa', 'password.changed'])->group(function
     Route::post('settlements/{settlement}/payments', [SettlementController::class, 'recordPayment'])->name('settlements.pay');
     Route::post('settlements/{settlement}/reverse', [SettlementController::class, 'reverse'])->name('settlements.reverse');
     Route::get('settlements/{settlement}/statement', [SettlementController::class, 'statement'])->name('settlements.statement');
+
+    // Phase 6: Dynamic Pricing & Charge Engine
+    Route::get('pricing', [PricingController::class, 'index'])->name('pricing.index');
+    Route::post('pricing/simulate', [PricingController::class, 'simulate'])->name('pricing.simulate');
+    Route::post('pricing/rules', [PricingController::class, 'storeRule'])->name('pricing.rules.store');
+    Route::put('pricing/rules/{pricingRule}', [PricingController::class, 'updateRule'])->name('pricing.rules.update');
+    Route::delete('pricing/rules/{pricingRule}', [PricingController::class, 'destroyRule'])->name('pricing.rules.destroy');
+    Route::post('pricing/merchant-overrides', [PricingController::class, 'storeMerchantPricing'])->name('pricing.merchants.store');
+    Route::delete('pricing/merchant-overrides/{merchantPricing}', [PricingController::class, 'destroyMerchantPricing'])->name('pricing.merchants.destroy');
+    Route::post('pricing/promos', [PricingController::class, 'storePromo'])->name('pricing.promos.store');
+    Route::post('pricing/promos/{promoCode}/toggle', [PricingController::class, 'togglePromo'])->name('pricing.promos.toggle');
+    Route::delete('pricing/promos/{promoCode}', [PricingController::class, 'destroyPromo'])->name('pricing.promos.destroy');
 });

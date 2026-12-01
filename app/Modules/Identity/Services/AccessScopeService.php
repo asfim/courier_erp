@@ -197,6 +197,13 @@ class AccessScopeService
                         'active' => 'locations.*',
                         'visible' => $user->can('locations.view'),
                     ],
+                    [
+                        'label' => 'Pricing & Rate Engine',
+                        'icon' => 'bi-tags',
+                        'route' => 'pricing.index',
+                        'active' => 'pricing.*',
+                        'visible' => $user->can('pricing.view'),
+                    ],
                 ],
             ],
             [

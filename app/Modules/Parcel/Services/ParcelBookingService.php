@@ -11,7 +11,9 @@ use App\Modules\Parcel\Models\Parcel;
 use App\Modules\Parcel\Models\ParcelCharge;
 use App\Modules\Parcel\Models\ParcelItem;
 use App\Modules\Parcel\Models\ParcelStatusHistory;
+use App\Modules\Pricing\Models\PromoCode;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class ParcelBookingService
@@ -56,7 +58,20 @@ class ParcelBookingService
             }
 
             $trackingNumber = $this->trackingNumbers->generate($companyId);
-            $charges = $this->estimator->calculate($payload, $merchant);
+            $charges = $this->estimator->calculate(array_merge($payload, ['company_id' => $companyId]), $merchant);
+
+            if (! empty($payload['promo_code']) && ! ($charges['promo_valid'] ?? false)) {
+                throw new \DomainException((string) ($charges['promo_message'] ?? 'Promo code is invalid or expired.'));
+            }
+
+            if (! empty($charges['applied_promo_id'])) {
+                /** @var PromoCode $promoLocked */
+                $promoLocked = PromoCode::query()->lockForUpdate()->findOrFail((int) $charges['applied_promo_id']);
+                if ($promoLocked->usage_limit !== null && $promoLocked->used_count >= $promoLocked->usage_limit) {
+                    throw new \DomainException("Promo code {$promoLocked->code} has reached its usage limit.");
+                }
+                $promoLocked->increment('used_count');
+            }
 
             $initialStatus = $source === 'merchant_portal' ? 'Pickup Requested' : 'Booking Created';
             $approvalStatus = ($merchant && $merchant->status !== 'active') ? 'pending' : 'approved';
@@ -110,10 +125,13 @@ class ParcelBookingService
                 'original_parcel_id' => $payload['original_parcel_id'] ?? null,
             ]);
 
-            ParcelCharge::create(array_merge($charges, [
-                'parcel_id' => $parcel->id,
-                'created_at' => now(),
-            ]));
+            ParcelCharge::create(array_merge(
+                Arr::only($charges, (new ParcelCharge())->getFillable()),
+                [
+                    'parcel_id' => $parcel->id,
+                    'created_at' => now(),
+                ],
+            ));
 
             if (! empty($payload['items']) && is_array($payload['items'])) {
                 foreach ($payload['items'] as $item) {
@@ -191,8 +209,15 @@ class ParcelBookingService
                 'special_instructions' => $payload['special_instructions'] ?? null,
             ]);
 
-            $charges = $this->estimator->calculate($locked->toArray(), $merchant);
-            $locked->charge()->updateOrCreate(['parcel_id' => $locked->id], $charges);
+            $pricingInput = array_merge(
+                $locked->toArray(),
+                Arr::only($payload, ['promo_code', 'packaging_required', 'insurance_required', 'discount_amount']),
+            );
+            $charges = $this->estimator->calculate($pricingInput, $merchant);
+            $locked->charge()->updateOrCreate(
+                ['parcel_id' => $locked->id],
+                Arr::only($charges, (new ParcelCharge())->getFillable()),
+            );
 
             AuditLogger::log('parcel_booking_edited', 'parcels', $locked, null, ['total_charge' => $charges['total_charge']], "Booking edited for {$locked->tracking_number}", $actor->id);
 

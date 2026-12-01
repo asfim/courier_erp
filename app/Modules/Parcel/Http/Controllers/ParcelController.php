@@ -136,7 +136,11 @@ class ParcelController extends Controller
             $data['image_path'] = $request->file('parcel_image')->store('parcels/images', 'public');
         }
 
-        $parcel = $this->bookingService->book($data, $user, $source);
+        try {
+            $parcel = $this->bookingService->book($data, $user, $source);
+        } catch (\DomainException $e) {
+            return back()->withErrors(['promo_code' => $e->getMessage()])->withInput();
+        }
 
         return redirect()->route('parcels.show', $parcel)
             ->with('success', "Parcel booked successfully! Tracking #: {$parcel->tracking_number}");
@@ -403,7 +407,12 @@ class ParcelController extends Controller
             ? Merchant::query()->find((int) $request->input('merchant_id'))
             : ($request->user()->hasRole('Merchant') ? $request->user()->merchant : null);
 
-        $estimate = $this->estimator->calculate($request->all(), $merchant);
+        $input = $request->all();
+        if (empty($input['company_id'])) {
+            $input['company_id'] = $merchant?->company_id ?? $this->scopeService->activeCompanyId($request->user()) ?? $request->user()?->company_id;
+        }
+
+        $estimate = $this->estimator->calculate($input, $merchant);
 
         return response()->json($estimate);
     }

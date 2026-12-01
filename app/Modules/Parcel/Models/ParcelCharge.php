@@ -2,6 +2,8 @@
 
 namespace App\Modules\Parcel\Models;
 
+use App\Modules\Pricing\Models\MerchantPricing;
+use App\Modules\Pricing\Models\PricingRule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,6 +13,8 @@ class ParcelCharge extends Model
 
     protected $fillable = [
         'parcel_id',
+        'pricing_rule_id',
+        'merchant_pricing_id',
         'pricing_zone',
         'base_weight_kg',
         'extra_weight_kg',
@@ -23,6 +27,7 @@ class ParcelCharge extends Model
         'insurance_charge',
         'remote_charge',
         'discount_amount',
+        'promo_code',
         'total_charge',
         'merchant_net_payable',
         'pricing_snapshot_json',
@@ -53,5 +58,15 @@ class ParcelCharge extends Model
     public function parcel(): BelongsTo
     {
         return $this->belongsTo(Parcel::class);
+    }
+
+    public function pricingRule(): BelongsTo
+    {
+        return $this->belongsTo(PricingRule::class);
+    }
+
+    public function merchantPricing(): BelongsTo
+    {
+        return $this->belongsTo(MerchantPricing::class);
     }
 }

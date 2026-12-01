@@ -73,14 +73,15 @@
                 @if ($parcel->charge)
                     <div class="table-responsive border rounded">
                         <table class="table table-sm mb-0 small">
-                            <thead class="table-light"><tr><th>Zone</th><th>Delivery</th><th>Extra KG</th><th>COD Fee</th><th>Surcharges</th><th>Total Charge</th><th>Merchant Net</th></tr></thead>
+                            <thead class="table-light"><tr><th>Zone</th><th>Delivery</th><th>Extra KG</th><th>COD Fee</th><th>Surcharges</th><th>Discount</th><th>Total Charge</th><th>Merchant Net</th></tr></thead>
                             <tbody>
                             <tr>
                                 <td class="text-uppercase">{{ $parcel->charge->pricing_zone }}</td>
                                 <td>{{ number_format((float) $parcel->charge->delivery_charge, 2) }}</td>
                                 <td>{{ number_format((float) $parcel->charge->extra_weight_charge, 2) }}</td>
                                 <td>{{ number_format((float) $parcel->charge->cod_charge, 2) }}</td>
-                                <td>{{ number_format((float) ($parcel->charge->fragile_charge + $parcel->charge->express_charge + $parcel->charge->remote_charge), 2) }}</td>
+                                <td>{{ number_format((float) ($parcel->charge->fragile_charge + $parcel->charge->express_charge + $parcel->charge->packaging_charge + $parcel->charge->insurance_charge + $parcel->charge->remote_charge), 2) }}</td>
+                                <td class="text-danger">-{{ number_format((float) $parcel->charge->discount_amount, 2) }} @if($parcel->charge->promo_code)<span class="badge text-bg-light border font-monospace">{{ $parcel->charge->promo_code }}</span>@endif</td>
                                 <td class="fw-bold text-primary">{{ config('erp.currency_symbol') }} {{ number_format((float) $parcel->charge->total_charge, 2) }}</td>
                                 <td class="fw-bold text-success">{{ config('erp.currency_symbol') }} {{ number_format((float) $parcel->charge->merchant_net_payable, 2) }}</td>
                             </tr>

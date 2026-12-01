@@ -39,6 +39,9 @@ class UpdateParcelRequest extends FormRequest
             'weight_kg' => ['required', 'numeric', 'min:0.1', 'max:5000'],
             'product_value' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'cod_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'promo_code' => ['nullable', 'string', 'max:40'],
+            'packaging_required' => ['nullable', 'boolean'],
+            'insurance_required' => ['nullable', 'boolean'],
             'is_fragile' => ['nullable', 'boolean'],
             'special_instructions' => ['nullable', 'string', 'max:1000'],
         ];

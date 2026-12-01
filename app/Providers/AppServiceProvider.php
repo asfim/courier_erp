@@ -31,6 +31,12 @@ use App\Modules\Parcel\Models\Parcel;
 use App\Modules\Parcel\Policies\ParcelPolicy;
 use App\Modules\Pickup\Models\PickupRequest;
 use App\Modules\Pickup\Policies\PickupRequestPolicy;
+use App\Modules\Pricing\Models\MerchantPricing;
+use App\Modules\Pricing\Models\PricingRule;
+use App\Modules\Pricing\Models\PromoCode;
+use App\Modules\Pricing\Policies\MerchantPricingPolicy;
+use App\Modules\Pricing\Policies\PricingRulePolicy;
+use App\Modules\Pricing\Policies\PromoCodePolicy;
 use App\Modules\Settlement\Models\MerchantSettlement;
 use App\Modules\Settlement\Policies\MerchantSettlementPolicy;
 use Illuminate\Pagination\Paginator;
@@ -65,6 +71,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(CodCollection::class, CodCollectionPolicy::class);
         Gate::policy(BranchCashDeposit::class, BranchCashDepositPolicy::class);
         Gate::policy(MerchantSettlement::class, MerchantSettlementPolicy::class);
+        Gate::policy(PricingRule::class, PricingRulePolicy::class);
+        Gate::policy(MerchantPricing::class, MerchantPricingPolicy::class);
+        Gate::policy(PromoCode::class, PromoCodePolicy::class);
 
         View::composer('layouts.app', function ($view): void {
             $user = Auth::user();

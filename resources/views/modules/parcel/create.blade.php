@@ -203,11 +203,23 @@
                             <label class="form-label small fw-semibold">Parcel Photo (Optional)</label>
                             <input type="file" name="parcel_image" class="form-control" accept="image/*">
                         </div>
-                        <div class="col-md-4 d-flex align-items-end">
+                        <div class="col-md-4 d-flex align-items-end gap-3 flex-wrap">
                             <div class="form-check mb-2">
                                 <input class="form-check-input charge-trigger" type="checkbox" name="is_fragile" id="isFragile" value="1" @checked(old('is_fragile', $duplicate->is_fragile ?? false))>
-                                <label class="form-check-label small fw-semibold" for="isFragile">Fragile Handling Required</label>
+                                <label class="form-check-label small fw-semibold" for="isFragile">Fragile Handling</label>
                             </div>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input charge-trigger" type="checkbox" name="packaging_required" id="packagingRequired" value="1" @checked(old('packaging_required'))>
+                                <label class="form-check-label small fw-semibold" for="packagingRequired">Protective Packaging</label>
+                            </div>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input charge-trigger" type="checkbox" name="insurance_required" id="insuranceRequired" value="1" @checked(old('insurance_required'))>
+                                <label class="form-check-label small fw-semibold" for="insuranceRequired">Transit Insurance</label>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Promo Code (Optional)</label>
+                            <input type="text" name="promo_code" id="promoCode" class="form-control text-uppercase" value="{{ old('promo_code') }}" placeholder="e.g. WELCOME10">
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-semibold">Special Instructions</label>
@@ -225,10 +237,12 @@
                         <dt class="col-7 text-muted">Base Delivery (1 KG)</dt><dd class="col-5 text-end" id="estDelivery">60.00</dd>
                         <dt class="col-7 text-muted">Extra Weight Charge</dt><dd class="col-5 text-end" id="estExtra">0.00</dd>
                         <dt class="col-7 text-muted">COD Fee</dt><dd class="col-5 text-end" id="estCod">0.00</dd>
-                        <dt class="col-7 text-muted">Fragile / Express / Remote</dt><dd class="col-5 text-end" id="estSurcharges">0.00</dd>
+                        <dt class="col-7 text-muted">Fragile / Express / Add-ons</dt><dd class="col-5 text-end" id="estSurcharges">0.00</dd>
+                        <dt class="col-7 text-muted">Promo / Discount</dt><dd class="col-5 text-end text-success" id="estDiscount">0.00</dd>
                         <dt class="col-7 border-top pt-2 fw-bold">Total Delivery Charge</dt><dd class="col-5 border-top pt-2 text-end fw-bold text-primary fs-6" id="estTotal">60.00</dd>
                         <dt class="col-7 text-muted">Est. Merchant Net Payable</dt><dd class="col-5 text-end fw-semibold text-success" id="estNet">0.00</dd>
                     </dl>
+                    <div id="estRuleHint" class="small text-muted mt-2"></div>
                     <hr>
                     <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
                         <i class="bi bi-check2-circle me-1"></i> Confirm &amp; Book Parcel
@@ -298,7 +312,11 @@ document.addEventListener('DOMContentLoaded', () => {
             payment_type: document.getElementById('paymentType')?.value || 'cod',
             booking_type: document.getElementById('bookingTypeSelect')?.value || 'regular',
             parcel_category: document.getElementById('parcelCategory')?.value || 'regular',
+            product_value: document.querySelector('input[name="product_value"]')?.value || 0,
             is_fragile: document.getElementById('isFragile')?.checked ? 1 : 0,
+            packaging_required: document.getElementById('packagingRequired')?.checked ? 1 : 0,
+            insurance_required: document.getElementById('insuranceRequired')?.checked ? 1 : 0,
+            promo_code: document.getElementById('promoCode')?.value || '',
         };
         try {
             const res = await fetch(`{{ route('parcels.estimate') }}`, {
@@ -311,16 +329,27 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('estDelivery').textContent = data.delivery_charge;
             document.getElementById('estExtra').textContent = data.extra_weight_charge;
             document.getElementById('estCod').textContent = data.cod_charge;
-            const sur = (parseFloat(data.fragile_charge) + parseFloat(data.express_charge) + parseFloat(data.remote_charge)).toFixed(2);
+            const sur = (parseFloat(data.fragile_charge) + parseFloat(data.express_charge) + parseFloat(data.packaging_charge || 0) + parseFloat(data.insurance_charge || 0) + parseFloat(data.remote_charge)).toFixed(2);
             document.getElementById('estSurcharges').textContent = sur;
+            const discEl = document.getElementById('estDiscount');
+            if (discEl) discEl.textContent = '-' + (data.discount_amount || '0.00');
             document.getElementById('estTotal').textContent = data.total_charge;
             document.getElementById('estNet').textContent = data.merchant_net_payable;
+            const hintEl = document.getElementById('estRuleHint');
+            if (hintEl) {
+                const msgs = [];
+                if (data.applied_rule_name) msgs.push('Rule: ' + data.applied_rule_name);
+                if (data.promo_message) msgs.push(data.promo_message);
+                hintEl.textContent = msgs.join(' • ');
+            }
         } catch (e) {}
     }
 
     document.querySelectorAll('.charge-trigger').forEach(el => el.addEventListener('change', refreshEstimate));
     document.getElementById('codAmount')?.addEventListener('input', refreshEstimate);
     document.getElementById('weightKg')?.addEventListener('input', refreshEstimate);
+    document.getElementById('promoCode')?.addEventListener('change', refreshEstimate);
+    document.querySelector('input[name="product_value"]')?.addEventListener('input', refreshEstimate);
     refreshEstimate();
 });
 </script>
