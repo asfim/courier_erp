@@ -30,6 +30,10 @@ class ParcelPolicy
             return $user->customer && (int) $parcel->customer_id === (int) $user->customer->id;
         }
 
+        if ($user->hasRole('Delivery Man')) {
+            return $parcel->deliveryAssignments()->where('delivery_agent_id', $user->id)->exists();
+        }
+
         if (! $user->canAccessCompany($parcel->company_id)) {
             return false;
         }

@@ -4,6 +4,10 @@ namespace App\Modules\Parcel\Models;
 
 use App\Models\User;
 use App\Modules\Customer\Models\Customer;
+use App\Modules\Delivery\Models\DeliveryAssignment;
+use App\Modules\Delivery\Models\DeliveryAttempt;
+use App\Modules\Delivery\Models\DeliveryCollection;
+use App\Modules\Delivery\Models\ProofOfDelivery;
 use App\Modules\Hub\Models\Hub;
 use App\Modules\Location\Models\Area;
 use App\Modules\Location\Models\District;
@@ -156,6 +160,31 @@ class Parcel extends Model
         return $this->hasMany(ParcelScan::class)->orderByDesc('scanned_at');
     }
 
+    public function deliveryAssignments(): HasMany
+    {
+        return $this->hasMany(DeliveryAssignment::class);
+    }
+
+    public function activeDeliveryAssignment(): HasOne
+    {
+        return $this->hasOne(DeliveryAssignment::class)->where('is_active', true)->latestOfMany();
+    }
+
+    public function deliveryAttempts(): HasMany
+    {
+        return $this->hasMany(DeliveryAttempt::class)->orderBy('attempt_number');
+    }
+
+    public function proofOfDelivery(): HasOne
+    {
+        return $this->hasOne(ProofOfDelivery::class)->latestOfMany();
+    }
+
+    public function deliveryCollections(): HasMany
+    {
+        return $this->hasMany(DeliveryCollection::class);
+    }
+
     public function merchant(): BelongsTo
     {
         return $this->belongsTo(Merchant::class);
@@ -269,6 +298,10 @@ class Parcel extends Model
             $customerId = $user->customer?->id ?? -1;
 
             return $query->where('customer_id', $customerId);
+        }
+
+        if ($user->hasRole('Delivery Man')) {
+            return $query->whereHas('deliveryAssignments', fn (Builder $da) => $da->where('delivery_agent_id', $user->id));
         }
 
         if ($user->hasCompanyWideScope()) {

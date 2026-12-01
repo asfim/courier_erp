@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Models\User;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Customer\Policies\CustomerPolicy;
+use App\Modules\Delivery\Models\DeliveryAssignment;
+use App\Modules\Delivery\Policies\DeliveryAssignmentPolicy;
 use App\Modules\Hub\Models\Hub;
 use App\Modules\Hub\Models\ParcelTransfer;
 use App\Modules\Hub\Policies\HubPolicy;
@@ -53,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PickupRequest::class, PickupRequestPolicy::class);
         Gate::policy(Hub::class, HubPolicy::class);
         Gate::policy(ParcelTransfer::class, ParcelTransferPolicy::class);
+        Gate::policy(DeliveryAssignment::class, DeliveryAssignmentPolicy::class);
 
         View::composer('layouts.app', function ($view): void {
             $user = Auth::user();

@@ -25,6 +25,21 @@
         $currencySymbol = config('erp.currency_symbol', '৳');
     @endphp
 
+    @if ($data['variant'] === 'delivery_man' && ! empty($data['delivery_man_stats']))
+        @php $dm = $data['delivery_man_stats']; @endphp
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Today's Assigned</div><div class="kpi-value mt-1">{{ $dm['today_assigned'] }}</div></div></div>
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Pending Delivery</div><div class="kpi-value mt-1 text-warning">{{ $dm['pending_delivery'] }}</div></div></div>
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Out for Delivery</div><div class="kpi-value mt-1 text-primary">{{ $dm['out_for_delivery'] }}</div></div></div>
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Delivered</div><div class="kpi-value mt-1 text-success">{{ $dm['delivered'] }}</div></div></div>
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Failed</div><div class="kpi-value mt-1 text-danger">{{ $dm['failed'] }}</div></div></div>
+            <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Partial Delivered</div><div class="kpi-value mt-1 text-info">{{ $dm['partial_delivered'] }}</div></div></div>
+            <div class="col-6 col-md-4"><div class="kpi-card"><div class="kpi-label">COD Collected</div><div class="kpi-value mt-1">{{ $currencySymbol }} {{ number_format((float) $dm['cod_collected'], 2) }}</div></div></div>
+            <div class="col-6 col-md-4"><div class="kpi-card"><div class="kpi-label">Cash Submitted</div><div class="kpi-value mt-1 text-success">{{ $currencySymbol }} {{ number_format((float) $dm['cash_submitted'], 2) }}</div></div></div>
+            <div class="col-12 col-md-4"><div class="kpi-card"><div class="kpi-label">Cash Due</div><div class="kpi-value mt-1 text-danger">{{ $currencySymbol }} {{ number_format((float) $dm['cash_due'], 2) }}</div></div></div>
+        </div>
+    @endif
+
     {{-- Dashboard Filters --}}
     <div class="erp-card p-3 mb-4">
         <form method="GET" action="{{ route('dashboard') }}" class="row g-2 align-items-end">

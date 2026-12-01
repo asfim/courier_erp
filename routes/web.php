@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Customer\Http\Controllers\CustomerController;
+use App\Modules\Delivery\Http\Controllers\DeliveryController;
 use App\Modules\Hub\Http\Controllers\BagController;
 use App\Modules\Hub\Http\Controllers\HubController;
 use App\Modules\Hub\Http\Controllers\TransferController;
@@ -138,4 +139,15 @@ Route::middleware(['auth', 'active', '2fa', 'password.changed'])->group(function
     Route::post('transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])->name('transfers.dispatch');
     Route::post('transfers/{transfer}/receive', [TransferController::class, 'receive'])->name('transfers.receive');
     Route::get('transfers/{transfer}/manifest', [TransferController::class, 'manifest'])->name('transfers.manifest');
+
+    // Phase 4: Delivery Operations & POD
+    Route::get('deliveries', [DeliveryController::class, 'index'])->name('deliveries.index');
+    Route::get('deliveries/assign', [DeliveryController::class, 'assignForm'])->name('deliveries.assign.form');
+    Route::post('deliveries/bulk-assign', [DeliveryController::class, 'bulkAssign'])->name('deliveries.bulk-assign');
+    Route::get('deliveries/{delivery}', [DeliveryController::class, 'show'])->name('deliveries.show');
+    Route::post('deliveries/{delivery}/out-for-delivery', [DeliveryController::class, 'startOutForDelivery'])->name('deliveries.out-for-delivery');
+    Route::post('deliveries/{delivery}/confirm', [DeliveryController::class, 'confirm'])->name('deliveries.confirm');
+    Route::post('deliveries/{delivery}/fail', [DeliveryController::class, 'fail'])->name('deliveries.fail');
+    Route::post('deliveries/{delivery}/reattempt', [DeliveryController::class, 'reattempt'])->name('deliveries.reattempt');
+    Route::post('deliveries/{delivery}/reassign', [DeliveryController::class, 'reassign'])->name('deliveries.reassign');
 });

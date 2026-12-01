@@ -141,10 +141,12 @@ class DashboardQueryService
             ->get();
 
         $charts = $this->buildCharts($user, $filters, $parcelStats, $canViewFinancials);
+        $deliveryManStats = $variant === 'delivery_man' ? $this->deliveryManStats($user) : null;
 
         return [
             'variant' => $variant,
             'can_view_financials' => $canViewFinancials,
+            'delivery_man_stats' => $deliveryManStats,
             'kpis' => array_merge($parcelStats, $financialStats, [
                 'total_merchants' => $totalMerchants,
                 'total_customers' => $totalCustomers,
@@ -460,6 +462,19 @@ class DashboardQueryService
             return $query->where('customer_id', $customerId)->whereBetween('created_at', [$filters['start'], $filters['end']]);
         }
 
+        if ($user->hasRole('Delivery Man')) {
+            if (! Schema::hasTable('delivery_assignments')) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereExists(function ($sub) use ($user): void {
+                $sub->selectRaw('1')
+                    ->from('delivery_assignments')
+                    ->whereColumn('delivery_assignments.parcel_id', 'parcels.id')
+                    ->where('delivery_assignments.delivery_agent_id', $user->id);
+            })->whereBetween('created_at', [$filters['start'], $filters['end']]);
+        }
+
         if ($filters['company_id']) {
             $query->where('company_id', $filters['company_id']);
         }
@@ -472,5 +487,40 @@ class DashboardQueryService
         }
 
         return $query->whereBetween('created_at', [$filters['start'], $filters['end']]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function deliveryManStats(User $user): array
+    {
+        if (! Schema::hasTable('delivery_assignments')) {
+            return [];
+        }
+
+        $today = now()->toDateString();
+        $base = DB::table('delivery_assignments')->where('delivery_agent_id', $user->id);
+
+        $codCollected = Schema::hasTable('delivery_collections')
+            ? (string) DB::table('delivery_collections')->where('delivery_agent_id', $user->id)->sum('collected_amount')
+            : '0.00';
+
+        $cashSubmitted = Schema::hasTable('delivery_collections')
+            ? (string) DB::table('delivery_collections')->where('delivery_agent_id', $user->id)->whereIn('status', ['submitted', 'verified'])->sum('collected_amount')
+            : '0.00';
+
+        $cashDue = bcsub(number_format((float) $codCollected, 2, '.', ''), number_format((float) $cashSubmitted, 2, '.', ''), 2);
+
+        return [
+            'today_assigned' => (clone $base)->whereDate('scheduled_date', $today)->count(),
+            'pending_delivery' => (clone $base)->where('is_active', true)->whereIn('status', ['assigned', 'reattempt_scheduled'])->count(),
+            'out_for_delivery' => (clone $base)->where('is_active', true)->where('status', 'out_for_delivery')->count(),
+            'delivered' => (clone $base)->where('status', 'delivered')->count(),
+            'partial_delivered' => (clone $base)->where('status', 'partial_delivered')->count(),
+            'failed' => (clone $base)->where('status', 'failed')->count(),
+            'cod_collected' => number_format((float) $codCollected, 2, '.', ''),
+            'cash_submitted' => number_format((float) $cashSubmitted, 2, '.', ''),
+            'cash_due' => $cashDue,
+        ];
     }
 }

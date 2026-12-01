@@ -156,6 +156,13 @@ class AccessScopeService
                         'visible' => $user->can('hubs.view'),
                     ],
                     [
+                        'label' => $user->hasRole('Delivery Man') ? 'Assigned Parcels' : 'Delivery Operations',
+                        'icon' => 'bi-bicycle',
+                        'route' => 'deliveries.index',
+                        'active' => 'deliveries.*',
+                        'visible' => $user->can('deliveries.view'),
+                    ],
+                    [
                         'label' => 'Merchants',
                         'icon' => 'bi-shop',
                         'route' => 'merchants.index',
