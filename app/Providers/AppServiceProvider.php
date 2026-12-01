@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Modules\Cod\Models\BranchCashDeposit;
+use App\Modules\Cod\Models\CodCollection;
+use App\Modules\Cod\Policies\BranchCashDepositPolicy;
+use App\Modules\Cod\Policies\CodCollectionPolicy;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Customer\Policies\CustomerPolicy;
 use App\Modules\Delivery\Models\DeliveryAssignment;
@@ -27,6 +31,8 @@ use App\Modules\Parcel\Models\Parcel;
 use App\Modules\Parcel\Policies\ParcelPolicy;
 use App\Modules\Pickup\Models\PickupRequest;
 use App\Modules\Pickup\Policies\PickupRequestPolicy;
+use App\Modules\Settlement\Models\MerchantSettlement;
+use App\Modules\Settlement\Policies\MerchantSettlementPolicy;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -56,6 +62,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Hub::class, HubPolicy::class);
         Gate::policy(ParcelTransfer::class, ParcelTransferPolicy::class);
         Gate::policy(DeliveryAssignment::class, DeliveryAssignmentPolicy::class);
+        Gate::policy(CodCollection::class, CodCollectionPolicy::class);
+        Gate::policy(BranchCashDeposit::class, BranchCashDepositPolicy::class);
+        Gate::policy(MerchantSettlement::class, MerchantSettlementPolicy::class);
 
         View::composer('layouts.app', function ($view): void {
             $user = Auth::user();

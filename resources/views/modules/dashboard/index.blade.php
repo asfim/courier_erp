@@ -40,6 +40,16 @@
         </div>
     @endif
 
+    @if ($data['variant'] === 'merchant' && ! empty($data['merchant_wallet_stats']))
+        @php $mw = $data['merchant_wallet_stats']; @endphp
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Available Wallet</div><div class="kpi-value mt-1 text-success">{{ $currencySymbol }} {{ number_format((float) $mw['available_balance'], 2) }}</div></div></div>
+            <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Pending Settlement</div><div class="kpi-value mt-1 text-warning">{{ $currencySymbol }} {{ number_format((float) $mw['pending_settlement_balance'], 2) }}</div></div></div>
+            <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Settled</div><div class="kpi-value mt-1 text-primary">{{ $currencySymbol }} {{ number_format((float) $mw['total_settled'], 2) }}</div></div></div>
+            <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Charges Deducted</div><div class="kpi-value mt-1 text-muted">{{ $currencySymbol }} {{ number_format((float) $mw['total_charges_debited'], 2) }}</div></div></div>
+        </div>
+    @endif
+
     {{-- Dashboard Filters --}}
     <div class="erp-card p-3 mb-4">
         <form method="GET" action="{{ route('dashboard') }}" class="row g-2 align-items-end">

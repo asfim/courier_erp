@@ -10,6 +10,8 @@ use App\Modules\Location\Models\Upazila;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\Company;
 use App\Modules\Parcel\Models\Parcel;
+use App\Modules\Settlement\Models\MerchantSettlement;
+use App\Modules\Settlement\Models\MerchantWallet;
 use App\Support\Traits\Auditable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -145,6 +147,16 @@ class Merchant extends Model
     public function parcels(): HasMany
     {
         return $this->hasMany(Parcel::class);
+    }
+
+    public function wallet(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(MerchantWallet::class);
+    }
+
+    public function settlements(): HasMany
+    {
+        return $this->hasMany(MerchantSettlement::class);
     }
 
     public function scopeAccessibleBy(Builder $query, User $user): Builder

@@ -10,6 +10,9 @@
 @endsection
 
 @section('page_actions')
+    @can('viewWallet', [\App\Modules\Settlement\Models\MerchantSettlement::class, $merchant])
+        <a href="{{ route('settlements.wallet', $merchant) }}" class="btn btn-sm btn-outline-primary">Wallet &amp; Ledger</a>
+    @endcan
     @can('update', $merchant)
         <a href="{{ route('merchants.edit', $merchant) }}" class="btn btn-sm btn-primary">Edit Merchant</a>
     @endcan

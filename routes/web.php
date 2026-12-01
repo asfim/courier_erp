@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Cod\Http\Controllers\CodController;
 use App\Modules\Customer\Http\Controllers\CustomerController;
 use App\Modules\Delivery\Http\Controllers\DeliveryController;
 use App\Modules\Hub\Http\Controllers\BagController;
@@ -21,6 +22,7 @@ use App\Modules\Parcel\Http\Controllers\PublicTrackingController;
 use App\Modules\Parcel\Http\Controllers\ScanController;
 use App\Modules\Pickup\Http\Controllers\PickupController;
 use App\Modules\Report\Http\Controllers\DashboardController;
+use App\Modules\Settlement\Http\Controllers\SettlementController;
 use App\Modules\System\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Route;
 
@@ -150,4 +152,26 @@ Route::middleware(['auth', 'active', '2fa', 'password.changed'])->group(function
     Route::post('deliveries/{delivery}/fail', [DeliveryController::class, 'fail'])->name('deliveries.fail');
     Route::post('deliveries/{delivery}/reattempt', [DeliveryController::class, 'reattempt'])->name('deliveries.reattempt');
     Route::post('deliveries/{delivery}/reassign', [DeliveryController::class, 'reassign'])->name('deliveries.reassign');
+
+    // Phase 5: COD Management & Branch Cash Reconciliation
+    Route::get('cod', [CodController::class, 'index'])->name('cod.index');
+    Route::get('cod/export', [CodController::class, 'export'])->name('cod.export');
+    Route::get('cod/deposits', [CodController::class, 'deposits'])->name('cod.deposits');
+    Route::post('cod/deposits', [CodController::class, 'submitDeposit'])->name('cod.deposits.store');
+    Route::get('cod/deposits/{deposit}', [CodController::class, 'showDeposit'])->name('cod.deposits.show');
+    Route::post('cod/deposits/{deposit}/verify', [CodController::class, 'verifyDeposit'])->name('cod.deposits.verify');
+    Route::post('cod/collections/{codCollection}/adjust', [CodController::class, 'adjust'])->name('cod.adjust');
+
+    // Phase 5: Merchant Wallets & Settlements
+    Route::get('my-wallet', [SettlementController::class, 'myWallet'])->name('settlements.my-wallet');
+    Route::get('merchants/{merchant}/wallet', [SettlementController::class, 'showWallet'])->name('settlements.wallet');
+    Route::get('settlements', [SettlementController::class, 'index'])->name('settlements.index');
+    Route::get('settlements/create', [SettlementController::class, 'create'])->name('settlements.create');
+    Route::post('settlements', [SettlementController::class, 'store'])->name('settlements.store');
+    Route::get('settlements/{settlement}', [SettlementController::class, 'show'])->name('settlements.show');
+    Route::post('settlements/{settlement}/approve', [SettlementController::class, 'approve'])->name('settlements.approve');
+    Route::post('settlements/{settlement}/reject', [SettlementController::class, 'reject'])->name('settlements.reject');
+    Route::post('settlements/{settlement}/payments', [SettlementController::class, 'recordPayment'])->name('settlements.pay');
+    Route::post('settlements/{settlement}/reverse', [SettlementController::class, 'reverse'])->name('settlements.reverse');
+    Route::get('settlements/{settlement}/statement', [SettlementController::class, 'statement'])->name('settlements.statement');
 });

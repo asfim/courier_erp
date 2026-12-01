@@ -3,6 +3,7 @@
 namespace App\Modules\Delivery\Services;
 
 use App\Models\User;
+use App\Modules\Cod\Services\CodReconciliationService;
 use App\Modules\Delivery\Models\DeliveryAssignment;
 use App\Modules\Delivery\Models\DeliveryAttempt;
 use App\Modules\Delivery\Models\DeliveryCollection;
@@ -19,6 +20,7 @@ class DeliveryService
 {
     public function __construct(
         private readonly ParcelStateMachine $stateMachine,
+        private readonly CodReconciliationService $codReconciliationService,
     ) {}
 
     /**
@@ -198,6 +200,7 @@ class DeliveryService
             $commission = Money::normalize($data['delivery_commission'] ?? $locked->delivery_commission ?? '0.00');
 
             // Record COD collection safely without duplicate collection
+            $createdCollection = null;
             if ($parcel->payment_type === 'cod' && Money::compare($parcel->cod_amount, '0.00') > 0) {
                 $existingCollection = DeliveryCollection::query()->where('parcel_id', $parcel->id)->first();
                 if ($existingCollection) {
@@ -217,7 +220,7 @@ class DeliveryService
                     ? 'full'
                     : (Money::compare($collectedAmount, '0.00') === 0 ? 'none' : 'partial');
 
-                DeliveryCollection::create([
+                $createdCollection = DeliveryCollection::create([
                     'company_id' => $parcel->company_id,
                     'branch_id' => $locked->branch_id,
                     'parcel_id' => $parcel->id,
@@ -276,6 +279,8 @@ class DeliveryService
                 'proof_image_path' => $data['photo_path'] ?? null,
                 'remarks' => $data['remarks'] ?? "Delivered to {$data['receiver_name']}",
             ]);
+
+            $this->codReconciliationService->recordFromDelivery($parcel->fresh(['charge']), $locked, $createdCollection, $actor);
 
             return $pod;
         });

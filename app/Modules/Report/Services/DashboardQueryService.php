@@ -142,11 +142,13 @@ class DashboardQueryService
 
         $charts = $this->buildCharts($user, $filters, $parcelStats, $canViewFinancials);
         $deliveryManStats = $variant === 'delivery_man' ? $this->deliveryManStats($user) : null;
+        $merchantWalletStats = $variant === 'merchant' ? $this->merchantWalletStats($user) : null;
 
         return [
             'variant' => $variant,
             'can_view_financials' => $canViewFinancials,
             'delivery_man_stats' => $deliveryManStats,
+            'merchant_wallet_stats' => $merchantWalletStats,
             'kpis' => array_merge($parcelStats, $financialStats, [
                 'total_merchants' => $totalMerchants,
                 'total_customers' => $totalCustomers,
@@ -289,10 +291,10 @@ class DashboardQueryService
 
         if (Schema::hasTable('merchant_settlements')) {
             $settled = DB::table('merchant_settlements')
-                ->where('status', 'completed')
+                ->whereIn('status', ['completed', 'partially_paid'])
                 ->whereBetween('payment_date', [$filters['start'], $filters['end']])
                 ->when($filters['company_id'], fn ($q) => $q->where('company_id', $filters['company_id']))
-                ->sum('net_payable');
+                ->sum('paid_amount');
             $metrics['total_settled_amount'] = number_format((float) $settled, 2, '.', '');
         }
 
@@ -521,6 +523,28 @@ class DashboardQueryService
             'cod_collected' => number_format((float) $codCollected, 2, '.', ''),
             'cash_submitted' => number_format((float) $cashSubmitted, 2, '.', ''),
             'cash_due' => $cashDue,
+        ];
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private function merchantWalletStats(User $user): ?array
+    {
+        if (! $user->merchant || ! Schema::hasTable('merchant_wallets')) {
+            return null;
+        }
+
+        $wallet = DB::table('merchant_wallets')
+            ->where('merchant_id', $user->merchant->id)
+            ->first();
+
+        return [
+            'available_balance' => number_format((float) ($wallet->available_balance ?? 0), 2, '.', ''),
+            'pending_settlement_balance' => number_format((float) ($wallet->pending_settlement_balance ?? 0), 2, '.', ''),
+            'total_cod_credited' => number_format((float) ($wallet->total_cod_credited ?? 0), 2, '.', ''),
+            'total_charges_debited' => number_format((float) ($wallet->total_charges_debited ?? 0), 2, '.', ''),
+            'total_settled' => number_format((float) ($wallet->total_settled ?? 0), 2, '.', ''),
         ];
     }
 }

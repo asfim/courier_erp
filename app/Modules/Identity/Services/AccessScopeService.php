@@ -163,6 +163,20 @@ class AccessScopeService
                         'visible' => $user->can('deliveries.view'),
                     ],
                     [
+                        'label' => $user->hasRole('Delivery Man') ? 'Cash Submission' : 'COD & Cash Deposits',
+                        'icon' => 'bi-cash-coin',
+                        'route' => $user->hasRole('Delivery Man') ? 'cod.deposits' : 'cod.index',
+                        'active' => 'cod.*',
+                        'visible' => $user->can('cod.view'),
+                    ],
+                    [
+                        'label' => $user->hasRole('Merchant') ? 'My Wallet & Settlements' : 'Merchant Settlements',
+                        'icon' => 'bi-wallet2',
+                        'route' => $user->hasRole('Merchant') ? 'settlements.my-wallet' : 'settlements.index',
+                        'active' => 'settlements.*',
+                        'visible' => $user->can('settlements.view'),
+                    ],
+                    [
                         'label' => 'Merchants',
                         'icon' => 'bi-shop',
                         'route' => 'merchants.index',
