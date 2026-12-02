@@ -249,8 +249,8 @@ class HrPayrollService
                 ? $this->computeUserMonthlyCommissions((int) $employee->user_id, $month)
                 : ['delivery_commission' => '0.00', 'pickup_commission' => '0.00'];
 
-            $basic = Money::normalize($employee->basic_salary);
-            $allowances = Money::add($employee->house_allowance, $employee->transport_allowance);
+            $basic = Money::normalize($employee->basic_salary ?? '0.00');
+            $allowances = Money::add($employee->house_allowance ?? '0.00', $employee->transport_allowance ?? '0.00');
             $delComm = $comm['delivery_commission'];
             $pickComm = $comm['pickup_commission'];
             $bonus = Money::normalize($meta['bonus'] ?? '0.00');

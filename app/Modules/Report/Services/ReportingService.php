@@ -28,7 +28,7 @@ use App\Modules\ReturnExchange\Models\ReturnRequest;
 use App\Modules\Settlement\Models\MerchantSettlement;
 use App\Modules\Settlement\Models\MerchantWallet;
 use App\Modules\Support\Models\SupportTicket;
-use App\Support\Money;
+use App\Support\Money\Money;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -374,14 +374,14 @@ class ReportingService
         }
 
         if ($key === 'bag_packing_utilization') {
-            $bags = Bag::query()
-                ->accessibleBy($user)
-                ->when($filters['company_id'], fn ($q, $c) => $q->where('company_id', $c))
+            $bagQ = Bag::query()
+                ->when($filters['branch_id'], fn ($q, $b) => $q->where(fn ($sub) => $sub->where('origin_branch_id', $b)->orWhere('destination_branch_id', $b)))
                 ->whereBetween('created_at', [$filters['start'], $filters['end']])
                 ->with(['originHub:id,name', 'originBranch:id,name', 'destinationHub:id,name', 'destinationBranch:id,name'])
                 ->latest('id')
-                ->limit(300)
-                ->get();
+                ->limit(300);
+            $this->applyScope($bagQ, $user, $filters, 'company_id');
+            $bags = $bagQ->get();
 
             $rows = [];
             foreach ($bags as $bag) {

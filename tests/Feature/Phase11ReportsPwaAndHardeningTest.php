@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Modules\Accounting\Models\Expense;
+use App\Modules\Cod\Models\CodCollection;
 use App\Modules\Cod\Services\CodReconciliationService;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Customer\Models\CustomerFeedback;
 use App\Modules\Delivery\Services\DeliveryService;
+use App\Modules\Fleet\Models\Vehicle;
 use App\Modules\Fleet\Services\FleetService;
 use App\Modules\HR\Models\Designation;
+use App\Modules\HR\Models\Employee;
 use App\Modules\HR\Models\WorkShift;
 use App\Modules\HR\Services\HrPayrollService;
 use App\Modules\Hub\Models\Hub;
@@ -197,13 +200,42 @@ class Phase11ReportsPwaAndHardeningTest extends TestCase
             'idempotency_key' => (string) Str::uuid(),
         ]);
 
-        $codService->submitDeposit($env['branchA'], $env['rider'], [$parcelA->codCollection->id], '1200.00');
+        $cod = CodCollection::query()->where('parcel_id', $parcelA->id)->firstOrFail();
+        $codService->submitDeposit($env['rider'], $env['branchA']->id, [$cod->id], '1200.00');
 
         $hub = Hub::create(['company_id' => $env['companyA']->id, 'branch_id' => $env['branchA']->id, 'name' => 'Central Hub', 'code' => 'HUB-1', 'hub_type' => 'main', 'status' => 'active']);
         app(HubTransferService::class)->createBag(['company_id' => $env['companyA']->id, 'origin_hub_id' => $hub->id, 'destination_branch_id' => $env['branchDest']->id], $env['adminA']);
 
-        app(ReturnExchangeService::class)->createReturnRequest($parcelA->fresh(), $env['merchantUserA'], [
-            'reason_code' => 'damaged_item',
+        // Create a second parcel marked Delivered for return request (each return must link an eligible delivered parcel)
+        $parcelForReturn = $booking->book([
+            'company_id' => $env['companyA']->id,
+            'origin_branch_id' => $env['branchA']->id,
+            'destination_branch_id' => $env['branchA']->id,
+            'merchant_id' => $env['merchantA']->id,
+            'customer_id' => $env['customer']->id,
+            'sender_name' => $env['merchantA']->business_name,
+            'sender_phone' => $env['merchantA']->phone,
+            'sender_address' => $env['merchantA']->address,
+            'receiver_name' => 'Tania Ahmed',
+            'receiver_phone' => '01811000101',
+            'receiver_address' => 'Banani, Dhaka',
+            'product_description' => 'Fragile Bowl',
+            'weight_kg' => 1.0,
+            'payment_type' => 'prepaid',
+            'cod_amount' => 0,
+        ], $env['adminA']);
+        $fsm->transition($parcelForReturn, 'Received at Origin Branch', $env['adminA'], ['branch_id' => $env['branchA']->id]);
+        $retAssigned = $delivery->assign($parcelForReturn->fresh(), $env['rider'], $env['adminA']);
+        $delivery->markOutForDelivery($retAssigned['assignment'], $env['rider']);
+        $delivery->confirmDelivery($retAssigned['assignment'], $env['rider'], [
+            'outcome' => 'delivered',
+            'receiver_name' => 'Tania',
+            'otp' => $retAssigned['otp'],
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+
+        app(ReturnExchangeService::class)->requestReturn($parcelForReturn->fresh(), $env['merchantUserA'], [
+            'reason_code' => 'damaged',
             'return_type' => 'full_return',
         ]);
 
@@ -241,31 +273,35 @@ class Phase11ReportsPwaAndHardeningTest extends TestCase
         $desig = Designation::create(['company_id' => $env['companyA']->id, 'title' => 'Courier Rider', 'code' => 'RDR', 'is_active' => true]);
         $shift = WorkShift::create(['company_id' => $env['companyA']->id, 'name' => 'Day', 'start_time' => '09:00:00', 'end_time' => '18:00:00', 'grace_minutes' => 15, 'is_active' => true]);
         $hr = app(HrPayrollService::class);
-        $emp = $hr->createEmployee([
+        $emp = Employee::create([
             'company_id' => $env['companyA']->id,
             'branch_id' => $env['branchA']->id,
             'designation_id' => $desig->id,
             'work_shift_id' => $shift->id,
             'user_id' => $env['rider']->id,
+            'employee_code' => 'EMP-P11-01',
             'full_name' => 'Rider One',
             'phone' => '01700000100',
             'joining_date' => now()->toDateString(),
             'basic_salary' => '12000.00',
-        ], $env['adminA']);
+            'status' => 'active',
+        ]);
         $hr->checkIn($emp, $env['rider']);
         $hr->generateMonthlyPayroll($emp, now()->format('Y-m'), $env['adminA']);
 
         $fleet = app(FleetService::class);
-        $veh = $fleet->createVehicle([
+        $veh = Vehicle::create([
             'company_id' => $env['companyA']->id,
             'branch_id' => $env['branchA']->id,
-            'assigned_driver_id' => $env['emp']->id ?? $emp->id,
+            'assigned_driver_id' => $emp->id,
             'registration_number' => 'DHK-P11-99',
             'vehicle_type' => 'van',
-        ], $env['adminA']);
-        $trip = $fleet->createTrip($veh, ['trip_date' => now()->toDateString(), 'start_odometer' => 500], $env['adminA']);
-        $fleet->completeTrip($trip, 540);
-        $fleet->logFuel($veh, ['fuel_date' => now()->toDateString(), 'liters' => 10, 'cost_per_liter' => 110, 'odometer_km' => 540], $env['adminA']);
+            'current_odometer' => 500,
+            'status' => 'active',
+        ]);
+        $trip = $fleet->createTrip($veh, $env['adminA'], ['trip_date' => now()->toDateString(), 'start_odometer' => 500]);
+        $fleet->completeTrip($trip, $env['adminA'], 540);
+        $fleet->logFuel($veh, $env['adminA'], ['fuel_date' => now()->toDateString(), 'liters' => 10, 'cost_per_liter' => 110, 'odometer_km' => 540]);
 
         Expense::create([
             'company_id' => $env['companyA']->id,
