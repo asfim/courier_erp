@@ -128,6 +128,11 @@ class User extends Authenticatable
         return $this->hasOne(Customer::class, 'user_id');
     }
 
+    public function employee(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(\App\Modules\HR\Models\Employee::class, 'user_id');
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->hasRole('Super Admin');

@@ -61,6 +61,11 @@ class Customer extends Model
         return $this->hasMany(Parcel::class);
     }
 
+    public function feedbacks(): HasMany
+    {
+        return $this->hasMany(CustomerFeedback::class)->latest('id');
+    }
+
     public function scopeAccessibleBy(Builder $query, User $user): Builder
     {
         if ($user->isSuperAdmin()) {

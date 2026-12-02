@@ -74,7 +74,7 @@ class CustomerController extends Controller
     public function show(Customer $customer): View
     {
         $this->authorize('view', $customer);
-        $customer->load(['company', 'branch', 'addresses']);
+        $customer->load(['company', 'branch', 'addresses', 'feedbacks.parcel', 'feedbacks.responder']);
         $parcels = $customer->parcels()->with('charge')->latest('id')->paginate(10);
 
         return view('modules.customer.show', compact('customer', 'parcels'));

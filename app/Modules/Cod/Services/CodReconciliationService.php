@@ -3,6 +3,7 @@
 namespace App\Modules\Cod\Services;
 
 use App\Models\User;
+use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Cod\Models\BranchCashDeposit;
 use App\Modules\Cod\Models\CodAdjustment;
 use App\Modules\Cod\Models\CodCollection;
@@ -66,6 +67,10 @@ class CodReconciliationService
 
         if ($parcel->merchant_id && Schema::hasTable('merchant_wallets')) {
             $this->settlementService->postDeliveredParcelToWallet($parcel, $deliveryCollection, $actor);
+        }
+
+        if (Schema::hasTable('accounts') && Schema::hasTable('journal_entries')) {
+            app(AccountingService::class)->recordDeliveredParcelAccounting($parcel, $deliveryCollection, $actor);
         }
 
         return $cod;
@@ -188,7 +193,9 @@ class CodReconciliationService
                     'notes' => $notes ?? $locked->notes,
                 ]);
 
+                $expectedSum = '0.00';
                 foreach ($locked->codCollections as $col) {
+                    $expectedSum = Money::add($expectedSum, $col->collected_amount);
                     $col->update([
                         'reconciliation_status' => 'reconciled',
                         'reconciled_by' => $verifier->id,
@@ -198,6 +205,10 @@ class CodReconciliationService
                     if ($col->delivery_collection_id) {
                         DeliveryCollection::query()->where('id', $col->delivery_collection_id)->update(['status' => 'verified']);
                     }
+                }
+
+                if (Schema::hasTable('accounts') && Schema::hasTable('journal_entries')) {
+                    app(AccountingService::class)->recordCashDepositVerificationAccounting($locked->fresh(), $expectedSum, $verifier);
                 }
             } else {
                 $locked->update([

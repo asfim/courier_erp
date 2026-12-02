@@ -66,6 +66,43 @@
                 </div>
                 <div class="p-3 border-top">{{ $parcels->links() }}</div>
             </div>
+
+            <div class="erp-card p-4 mt-4">
+                <h6 class="fw-bold mb-3">Customer Feedback &amp; Complaints ({{ $customer->feedbacks->count() }})</h6>
+                @forelse ($customer->feedbacks as $fb)
+                    <div class="border rounded p-3 mb-2 small">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong>{{ $fb->subject }} <span class="badge text-bg-secondary">{{ ucfirst($fb->feedback_type) }}</span></strong>
+                            <span class="badge {{ $fb->status === 'resolved' ? 'text-bg-success' : 'text-bg-warning' }}">{{ ucfirst($fb->status) }}</span>
+                        </div>
+                        <div class="text-muted mb-2">{{ $fb->message }}</div>
+                        @if ($fb->admin_response)
+                            <div class="p-2 bg-light rounded mb-2">
+                                <strong>Response ({{ $fb->responder?->name }}):</strong> {{ $fb->admin_response }}
+                            </div>
+                        @endif
+                        @if (auth()->user()->can('customers.edit') || auth()->user()->can('support.edit'))
+                            <form method="POST" action="{{ route('customer.feedback.respond', $fb) }}" class="row g-2 align-items-end">
+                                @csrf
+                                <div class="col-md-3">
+                                    <select name="status" class="form-select form-select-sm">
+                                        <option value="acknowledged" @selected($fb->status === 'acknowledged')>Acknowledged</option>
+                                        <option value="resolved" @selected($fb->status === 'resolved')>Resolved</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-7">
+                                    <input type="text" name="admin_response" class="form-control form-control-sm" placeholder="Reply to customer..." required>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-sm btn-primary w-100">Respond</button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                @empty
+                    <p class="text-muted small mb-0">No feedback or complaints logged by this customer.</p>
+                @endforelse
+            </div>
         </div>
     </div>
 @endsection

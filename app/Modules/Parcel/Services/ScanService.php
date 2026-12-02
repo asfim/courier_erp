@@ -43,6 +43,10 @@ class ScanService
             throw new \DomainException("No parcel found matching barcode [{$code}].");
         }
 
+        if (! $actor->isSuperAdmin() && ! $actor->canAccessCompany($parcel->company_id)) {
+            throw new \DomainException('You are not authorized to scan parcels from another company.');
+        }
+
         if (! empty($meta['idempotency_key'])) {
             $existing = ParcelScan::query()->where('idempotency_key', $meta['idempotency_key'])->first();
             if ($existing) {

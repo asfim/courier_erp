@@ -3,7 +3,9 @@
 namespace App\Modules\Settlement\Services;
 
 use App\Models\User;
+use App\Modules\Accounting\Services\AccountingService;
 use App\Modules\Delivery\Models\DeliveryCollection;
+use App\Modules\Integration\Services\WebhookService;
 use App\Modules\Identity\Services\AuditLogger;
 use App\Modules\Merchant\Models\Merchant;
 use App\Modules\Parcel\Models\Parcel;
@@ -15,6 +17,7 @@ use App\Modules\Settlement\Models\SettlementPayment;
 use App\Support\Money\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SettlementService
 {
@@ -89,6 +92,44 @@ class SettlementService
                     ]);
                 }
             }
+        });
+    }
+
+    /**
+     * Debit a return or exchange service charge idempotently from the merchant's wallet ledger.
+     */
+    public function postReturnOrExchangeCharge(
+        Merchant $merchant,
+        Parcel $parcel,
+        string $transactionType,
+        string $amount,
+        string $idempotencyKey,
+        string $description,
+        ?User $actor = null,
+    ): void {
+        $normalized = Money::normalize($amount);
+        if (Money::compare($normalized, '0.00') <= 0) {
+            return;
+        }
+
+        if (! in_array($transactionType, ['return_charge', 'exchange_charge'], true)) {
+            throw new \DomainException('Invalid return/exchange wallet charge transaction type.');
+        }
+
+        DB::transaction(function () use ($merchant, $parcel, $transactionType, $normalized, $idempotencyKey, $description, $actor): void {
+            $wallet = $this->getOrCreateWallet($merchant);
+            /** @var MerchantWallet $lockedWallet */
+            $lockedWallet = MerchantWallet::query()->lockForUpdate()->findOrFail($wallet->id);
+
+            $this->postTransaction($lockedWallet, [
+                'parcel_id' => $parcel->id,
+                'created_by' => $actor?->id,
+                'transaction_type' => $transactionType,
+                'direction' => 'debit',
+                'amount' => $normalized,
+                'idempotency_key' => $idempotencyKey,
+                'description' => $description,
+            ]);
         });
     }
 
@@ -208,7 +249,7 @@ class SettlementService
                 'merchant_id' => $merchant->id,
                 'branch_id' => $merchant->assigned_branch_id,
                 'settlement_number' => $stlNo,
-                'cycle' => $meta['cycle'] ?? $merchant->settlement_cycle,
+                'cycle' => $meta['cycle'] ?? ($merchant->settlement_cycle ?: 'weekly'),
                 'period_start' => $meta['period_start'] ?? null,
                 'period_end' => $meta['period_end'] ?? null,
                 'total_cod' => $totalCod,
@@ -219,7 +260,7 @@ class SettlementService
                 'net_payable' => $netPayable,
                 'paid_amount' => '0.00',
                 'remaining_amount' => $netPayable,
-                'payment_method' => $meta['payment_method'] ?? ($merchant->mobile_banking_provider !== 'none' ? $merchant->mobile_banking_provider : 'bank_transfer'),
+                'payment_method' => $meta['payment_method'] ?? (($merchant->mobile_banking_provider && $merchant->mobile_banking_provider !== 'none') ? $merchant->mobile_banking_provider : 'bank_transfer'),
                 'status' => 'pending_approval',
                 'created_by' => $actor->id,
                 'idempotency_key' => $meta['idempotency_key'] ?? null,
@@ -310,7 +351,7 @@ class SettlementService
             }
         }
 
-        return DB::transaction(function () use ($settlement, $actor, $data): SettlementPayment {
+        $payment = DB::transaction(function () use ($settlement, $actor, $data): SettlementPayment {
             /** @var MerchantSettlement $locked */
             $locked = MerchantSettlement::query()->lockForUpdate()->findOrFail($settlement->id);
 
@@ -387,8 +428,29 @@ class SettlementService
 
             AuditLogger::log('settlement_payment_recorded', 'settlements', $locked, null, ['payment_number' => $payNo, 'amount' => $amount], "Paid {$amount} via {$payment->payment_method}", $actor->id);
 
+            if (Schema::hasTable('accounts') && Schema::hasTable('journal_entries')) {
+                app(AccountingService::class)->recordSettlementPaymentAccounting($locked, $payment, $actor);
+            }
+
             return $payment;
         });
+
+        $stlFresh = $settlement->fresh();
+        if ($stlFresh && $stlFresh->status === 'completed') {
+            app(WebhookService::class)->dispatchMerchantEvent(
+                $stlFresh->company_id,
+                (int) $stlFresh->merchant_id,
+                'settlement.completed',
+                [
+                    'settlement_number' => $stlFresh->settlement_number,
+                    'net_payable' => $stlFresh->net_payable,
+                    'paid_amount' => $stlFresh->paid_amount,
+                    'payment_number' => $payment->payment_number,
+                ],
+            );
+        }
+
+        return $payment;
     }
 
     /**

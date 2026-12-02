@@ -5,6 +5,8 @@ namespace App\Modules\Parcel\Services;
 use App\Models\User;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Identity\Services\AuditLogger;
+use App\Modules\Integration\Services\NotificationDispatcher;
+use App\Modules\Integration\Services\WebhookService;
 use App\Modules\Location\Models\Area;
 use App\Modules\Merchant\Models\Merchant;
 use App\Modules\Parcel\Models\Parcel;
@@ -38,7 +40,7 @@ class ParcelBookingService
             }
         }
 
-        return DB::transaction(function () use ($payload, $actor, $source): Parcel {
+        $parcel = DB::transaction(function () use ($payload, $actor, $source): Parcel {
             $companyId = (int) $payload['company_id'];
             $originBranchId = (int) $payload['origin_branch_id'];
 
@@ -163,6 +165,25 @@ class ParcelBookingService
 
             return $parcel->load(['charge', 'statusHistories', 'items']);
         });
+
+        app(NotificationDispatcher::class)->dispatchParcelNotification($parcel->load(['merchant.user', 'customer.user']), 'parcel.booked');
+
+        if ($parcel->merchant_id) {
+            app(WebhookService::class)->dispatchMerchantEvent(
+                $parcel->company_id,
+                (int) $parcel->merchant_id,
+                'parcel.booked',
+                [
+                    'tracking_number' => $parcel->tracking_number,
+                    'status' => $parcel->current_status,
+                    'cod_amount' => $parcel->cod_amount,
+                    'total_charge' => $parcel->charge?->total_charge,
+                ],
+                $parcel->id,
+            );
+        }
+
+        return $parcel;
     }
 
     /**

@@ -4,6 +4,8 @@ namespace App\Modules\Parcel\Services;
 
 use App\Models\User;
 use App\Modules\Identity\Services\AuditLogger;
+use App\Modules\Integration\Services\NotificationDispatcher;
+use App\Modules\Integration\Services\WebhookService;
 use App\Modules\Parcel\Models\Parcel;
 use App\Modules\Parcel\Models\ParcelStatusHistory;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +109,7 @@ class ParcelStateMachine
      */
     public function transition(Parcel $parcel, string $newStatus, ?User $actor = null, array $meta = []): ParcelStatusHistory
     {
-        return DB::transaction(function () use ($parcel, $newStatus, $actor, $meta): ParcelStatusHistory {
+        $result = DB::transaction(function () use ($parcel, $newStatus, $actor, $meta): ParcelStatusHistory {
             /** @var Parcel $locked */
             $locked = Parcel::query()->lockForUpdate()->findOrFail($parcel->id);
             $previous = $locked->current_status;
@@ -169,5 +171,22 @@ class ParcelStateMachine
 
             return $history;
         });
+
+        app(NotificationDispatcher::class)->dispatchParcelNotification($parcel->fresh(['merchant.user', 'customer.user']), 'parcel.status_changed', $newStatus);
+
+        if ($parcel->merchant_id) {
+            $wh = app(WebhookService::class);
+            $payload = [
+                'tracking_number' => $parcel->tracking_number,
+                'status' => $newStatus,
+                'cod_amount' => $parcel->cod_amount,
+            ];
+            $wh->dispatchMerchantEvent($parcel->company_id, (int) $parcel->merchant_id, 'parcel.status_changed', $payload, $parcel->id);
+            if ($newStatus === 'Delivered') {
+                $wh->dispatchMerchantEvent($parcel->company_id, (int) $parcel->merchant_id, 'parcel.delivered', $payload, $parcel->id);
+            }
+        }
+
+        return $result;
     }
 }

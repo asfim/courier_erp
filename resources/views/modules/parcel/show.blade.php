@@ -16,6 +16,11 @@
     @can('update', $parcel)
         <a href="{{ route('parcels.edit', $parcel) }}" class="btn btn-sm btn-outline-primary">Edit Booking</a>
     @endcan
+    @if (in_array($parcel->current_status, \App\Modules\ReturnExchange\Services\ReturnExchangeService::RETURNABLE_PARCEL_STATUSES, true))
+        @can('create', \App\Modules\ReturnExchange\Models\ReturnRequest::class)
+            <a href="{{ route('returns.create', ['parcel_id' => $parcel->id]) }}" class="btn btn-sm btn-outline-warning">Return / Exchange</a>
+        @endcan
+    @endif
     @can('print', $parcel)
         <a href="{{ route('parcels.label', ['parcel' => $parcel, 'format' => 'thermal']) }}" target="_blank" class="btn btn-sm btn-outline-dark"><i class="bi bi-upc-scan me-1"></i>Thermal Label</a>
         <a href="{{ route('parcels.label', ['parcel' => $parcel, 'format' => 'a4']) }}" target="_blank" class="btn btn-sm btn-outline-dark">A4 Label</a>

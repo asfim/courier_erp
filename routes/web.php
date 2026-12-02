@@ -1,9 +1,16 @@
 <?php
 
+use App\Modules\Accounting\Http\Controllers\AccountingController;
 use App\Modules\Cod\Http\Controllers\CodController;
 use App\Modules\Customer\Http\Controllers\CustomerController;
+use App\Modules\Customer\Http\Controllers\CustomerPortalController;
 use App\Modules\Delivery\Http\Controllers\DeliveryController;
+use App\Modules\Fleet\Http\Controllers\FleetController;
+use App\Modules\HR\Http\Controllers\HrController;
 use App\Modules\Hub\Http\Controllers\BagController;
+use App\Modules\Integration\Http\Controllers\IntegrationController;
+use App\Modules\Integration\Http\Controllers\PwaSyncController;
+use App\Modules\Support\Http\Controllers\SupportTicketController;
 use App\Modules\Hub\Http\Controllers\HubController;
 use App\Modules\Hub\Http\Controllers\TransferController;
 use App\Modules\Identity\Http\Controllers\AuditController;
@@ -23,6 +30,8 @@ use App\Modules\Parcel\Http\Controllers\ScanController;
 use App\Modules\Pickup\Http\Controllers\PickupController;
 use App\Modules\Pricing\Http\Controllers\PricingController;
 use App\Modules\Report\Http\Controllers\DashboardController;
+use App\Modules\Report\Http\Controllers\ReportController;
+use App\Modules\ReturnExchange\Http\Controllers\ReturnExchangeController;
 use App\Modules\Settlement\Http\Controllers\SettlementController;
 use App\Modules\System\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +40,7 @@ Route::get('/', fn () => auth()->check()
     ? redirect()->route('dashboard')
     : redirect()->route('login'));
 
+Route::get('/offline', [PwaSyncController::class, 'offline'])->name('pwa.offline');
 Route::get('/track', [PublicTrackingController::class, 'index'])->name('public.track');
 Route::get('/track/{trackingNumber}', [PublicTrackingController::class, 'show'])->name('public.track.show');
 
@@ -187,4 +197,93 @@ Route::middleware(['auth', 'active', '2fa', 'password.changed'])->group(function
     Route::post('pricing/promos', [PricingController::class, 'storePromo'])->name('pricing.promos.store');
     Route::post('pricing/promos/{promoCode}/toggle', [PricingController::class, 'togglePromo'])->name('pricing.promos.toggle');
     Route::delete('pricing/promos/{promoCode}', [PricingController::class, 'destroyPromo'])->name('pricing.promos.destroy');
+
+    // Phase 7: Return, Exchange & Reverse Logistics
+    Route::get('returns', [ReturnExchangeController::class, 'index'])->name('returns.index');
+    Route::get('returns/create', [ReturnExchangeController::class, 'create'])->name('returns.create');
+    Route::post('returns', [ReturnExchangeController::class, 'store'])->name('returns.store');
+    Route::get('returns/{returnRequest}', [ReturnExchangeController::class, 'show'])->name('returns.show');
+    Route::post('returns/{returnRequest}/approve', [ReturnExchangeController::class, 'approve'])->name('returns.approve');
+    Route::post('returns/{returnRequest}/reject', [ReturnExchangeController::class, 'reject'])->name('returns.reject');
+    Route::post('returns/{returnRequest}/dispatch', [ReturnExchangeController::class, 'dispatch'])->name('returns.dispatch');
+    Route::post('returns/{returnRequest}/receive-branch', [ReturnExchangeController::class, 'receiveAtBranch'])->name('returns.receive-branch');
+    Route::post('returns/{returnRequest}/complete', [ReturnExchangeController::class, 'complete'])->name('returns.complete');
+
+    Route::post('exchanges', [ReturnExchangeController::class, 'storeExchange'])->name('returns.exchanges.store');
+    Route::get('exchanges/{exchangeOrder}', [ReturnExchangeController::class, 'showExchange'])->name('returns.exchanges.show');
+    Route::post('exchanges/{exchangeOrder}/approve', [ReturnExchangeController::class, 'approveExchange'])->name('returns.exchanges.approve');
+    Route::post('exchanges/{exchangeOrder}/reject', [ReturnExchangeController::class, 'rejectExchange'])->name('returns.exchanges.reject');
+    Route::post('exchanges/{exchangeOrder}/complete', [ReturnExchangeController::class, 'completeExchange'])->name('returns.exchanges.complete');
+
+    // Phase 7: Customer Portal & Feedback
+    Route::get('customer-portal', [CustomerPortalController::class, 'index'])->name('customer.portal');
+    Route::post('customer-portal/addresses', [CustomerPortalController::class, 'storeAddress'])->name('customer.portal.addresses.store');
+    Route::delete('customer-portal/addresses/{address}', [CustomerPortalController::class, 'destroyAddress'])->name('customer.portal.addresses.destroy');
+    Route::post('customer-portal/feedback', [CustomerPortalController::class, 'storeFeedback'])->name('customer.portal.feedback.store');
+    Route::post('customer-feedback/{feedback}/respond', [CustomerPortalController::class, 'respondFeedback'])->name('customer.feedback.respond');
+
+    // Phase 8: Double-Entry Accounting & General Ledger
+    Route::get('accounting', [AccountingController::class, 'index'])->name('accounting.index');
+    Route::get('accounting/reports', [AccountingController::class, 'reports'])->name('accounting.reports');
+    Route::post('accounting/accounts', [AccountingController::class, 'storeAccount'])->name('accounting.accounts.store');
+    Route::get('accounting/accounts/{account}', [AccountingController::class, 'showAccount'])->name('accounting.accounts.show');
+    Route::get('accounting/journals/create', [AccountingController::class, 'createJournal'])->name('accounting.journals.create');
+    Route::post('accounting/journals', [AccountingController::class, 'storeJournal'])->name('accounting.journals.store');
+    Route::get('accounting/journals/{journalEntry}', [AccountingController::class, 'showJournal'])->name('accounting.journals.show');
+    Route::post('accounting/journals/{journalEntry}/reverse', [AccountingController::class, 'reverseJournal'])->name('accounting.journals.reverse');
+    Route::post('accounting/incomes', [AccountingController::class, 'storeIncome'])->name('accounting.incomes.store');
+    Route::post('accounting/expenses', [AccountingController::class, 'storeExpense'])->name('accounting.expenses.store');
+    Route::post('accounting/periods/{accountingPeriod}/toggle-lock', [AccountingController::class, 'togglePeriodLock'])->name('accounting.periods.toggle-lock');
+
+    // Phase 9: HR, Attendance, Leaves, Advances, Payroll & Self-Service
+    Route::get('hr', [HrController::class, 'index'])->name('hr.index');
+    Route::post('hr/employees', [HrController::class, 'storeEmployee'])->name('hr.employees.store');
+    Route::post('hr/meta', [HrController::class, 'storeMeta'])->name('hr.meta.store');
+    Route::post('hr/attendance', [HrController::class, 'markAttendance'])->name('hr.attendance.mark');
+    Route::post('hr/leaves/{leaveRequest}/review', [HrController::class, 'reviewLeave'])->name('hr.leaves.review');
+    Route::post('hr/advances', [HrController::class, 'storeAdvance'])->name('hr.advances.store');
+    Route::post('hr/payrolls', [HrController::class, 'generatePayroll'])->name('hr.payrolls.store');
+    Route::post('hr/payrolls/{payroll}/approve', [HrController::class, 'approvePayroll'])->name('hr.payrolls.approve');
+    Route::post('hr/payrolls/{payroll}/pay', [HrController::class, 'payPayroll'])->name('hr.payrolls.pay');
+    Route::get('hr/payrolls/{payroll}/payslip', [HrController::class, 'payslip'])->name('hr.payrolls.payslip');
+
+    Route::get('my-attendance', [HrController::class, 'myAttendance'])->name('hr.my-attendance');
+    Route::post('my-attendance/check-in', [HrController::class, 'checkIn'])->name('hr.my-attendance.check-in');
+    Route::post('my-attendance/check-out', [HrController::class, 'checkOut'])->name('hr.my-attendance.check-out');
+    Route::post('my-attendance/leave', [HrController::class, 'requestMyLeave'])->name('hr.my-attendance.leave');
+
+    // Phase 9: Vehicle & Fleet Management
+    Route::get('fleet', [FleetController::class, 'index'])->name('fleet.index');
+    Route::post('fleet/vehicles', [FleetController::class, 'storeVehicle'])->name('fleet.vehicles.store');
+    Route::get('fleet/vehicles/{vehicle}', [FleetController::class, 'show'])->name('fleet.show');
+    Route::post('fleet/vehicles/{vehicle}/trips', [FleetController::class, 'startTrip'])->name('fleet.trips.store');
+    Route::post('fleet/trips/{trip}/complete', [FleetController::class, 'completeTrip'])->name('fleet.trips.complete');
+    Route::post('fleet/vehicles/{vehicle}/fuel', [FleetController::class, 'storeFuel'])->name('fleet.fuel.store');
+    Route::post('fleet/vehicles/{vehicle}/maintenance', [FleetController::class, 'storeMaintenance'])->name('fleet.maintenance.store');
+
+    Route::get('integrations', [IntegrationController::class, 'index'])->name('integrations.index');
+    Route::post('integrations/api-keys', [IntegrationController::class, 'storeApiKey'])->name('integrations.api-keys.store');
+    Route::delete('integrations/api-keys/{apiKey}', [IntegrationController::class, 'destroyApiKey'])->name('integrations.api-keys.destroy');
+    Route::post('integrations/webhooks', [IntegrationController::class, 'storeWebhook'])->name('integrations.webhooks.store');
+    Route::post('integrations/webhooks/deliveries/{delivery}/retry', [IntegrationController::class, 'retryWebhook'])->name('integrations.webhooks.retry');
+    Route::delete('integrations/webhooks/{webhook}', [IntegrationController::class, 'destroyWebhook'])->name('integrations.webhooks.destroy');
+    Route::post('integrations/templates', [IntegrationController::class, 'storeTemplate'])->name('integrations.templates.store');
+
+    Route::get('notifications', [IntegrationController::class, 'notifications'])->name('notifications.index');
+    Route::post('notifications/{notificationLog}/read', [IntegrationController::class, 'markNotificationRead'])->name('notifications.read');
+
+    Route::get('support', [SupportTicketController::class, 'index'])->name('support.index');
+    Route::get('support/create', [SupportTicketController::class, 'create'])->name('support.create');
+    Route::post('support', [SupportTicketController::class, 'store'])->name('support.store');
+    Route::get('support/{supportTicket}', [SupportTicketController::class, 'show'])->name('support.show');
+    Route::post('support/{supportTicket}/reply', [SupportTicketController::class, 'reply'])->name('support.reply');
+    Route::post('support/{supportTicket}/assign', [SupportTicketController::class, 'assign'])->name('support.assign');
+
+    // Phase 11: Business Intelligence Reports & PWA Offline Sync
+    Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('reports/{reportKey}', [ReportController::class, 'show'])->name('reports.show');
+    Route::get('reports/{reportKey}/csv', [ReportController::class, 'exportCsv'])->name('reports.csv');
+    Route::get('reports/{reportKey}/print', [ReportController::class, 'printView'])->name('reports.print');
+
+    Route::post('pwa/offline-sync', [PwaSyncController::class, 'sync'])->name('pwa.offline-sync');
 });

@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('assets/icons/pwa-icon.svg') }}">
     <title>@yield('title', 'Dashboard') — {{ config('app.name') }}</title>
     <link rel="stylesheet" href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendor/bootstrap-icons/font/bootstrap-icons.min.css') }}">
@@ -89,6 +92,33 @@
                     </span>
                 @endif
 
+                <span id="erpNetworkBadge" class="badge text-bg-light border text-success d-none d-md-inline-flex align-items-center gap-1" title="PWA Network Status">
+                    <i class="bi bi-wifi"></i> Online
+                </span>
+                <button type="button" id="erpOfflineSyncBtn" data-sync-url="{{ route('pwa.offline-sync') }}" class="btn btn-sm btn-warning d-none" title="Synchronize offline queue">
+                    <i class="bi bi-arrow-repeat me-1"></i>Sync (<span id="erpOfflineQueueCount">0</span>)
+                </button>
+
+                @if (\Illuminate\Support\Facades\Route::has('notifications.index'))
+                    @php
+                        $unreadNotificationCount = \Illuminate\Support\Facades\Schema::hasTable('notification_logs')
+                            ? \App\Modules\Integration\Models\NotificationLog::query()
+                                ->where('user_id', auth()->id())
+                                ->where('channel', 'database')
+                                ->whereNull('read_at')
+                                ->count()
+                            : 0;
+                    @endphp
+                    <a href="{{ route('notifications.index') }}" class="btn btn-sm btn-outline-secondary position-relative" aria-label="Notifications" title="Notifications">
+                        <i class="bi bi-bell"></i>
+                        @if ($unreadNotificationCount > 0)
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                {{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}
+                            </span>
+                        @endif
+                    </a>
+                @endif
+
                 <div class="dropdown">
                     <button class="btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-person-circle"></i>
@@ -157,14 +187,14 @@
 
         <footer class="erp-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span>&copy; {{ date('Y') }} {{ config('app.name') }}. Currency: {{ config('erp.currency') }} &bull; Timezone: {{ config('app.timezone') }}</span>
-            <span>Enterprise Logistics ERP &bull; Phase 1 Foundation</span>
+            <span>Enterprise Logistics ERP &bull; Production v1.0</span>
         </footer>
     </div>
 </div>
 
 {{-- Toast Notifications --}}
 <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
-    @foreach (['success' => 'text-bg-success', 'info' => 'text-bg-primary', 'warning' => 'text-bg-warning', 'error' => 'text-bg-danger'] as $flashKey => $toastClass)
+    @foreach (['success' => 'text-bg-success', 'status' => 'text-bg-success', 'info' => 'text-bg-primary', 'warning' => 'text-bg-warning', 'error' => 'text-bg-danger'] as $flashKey => $toastClass)
         @if (session($flashKey))
             <div class="toast align-items-center {{ $toastClass }} border-0" role="alert" aria-live="assertive" aria-atomic="true">
                 <div class="d-flex">
@@ -196,6 +226,7 @@
 <script src="{{ asset('assets/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/chartjs/chart.umd.min.js') }}"></script>
 <script src="{{ asset('assets/js/erp.js') }}"></script>
+<script src="{{ asset('assets/js/pwa-sync.js') }}"></script>
 @stack('scripts')
 </body>
 </html>

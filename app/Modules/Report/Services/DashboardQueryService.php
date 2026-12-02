@@ -300,7 +300,8 @@ class DashboardQueryService
 
         if (Schema::hasTable('incomes')) {
             $rev = DB::table('incomes')
-                ->whereBetween('income_date', [$filters['start']->toDateString(), $filters['end']->toDateString()])
+                ->whereDate('income_date', '>=', $filters['start']->toDateString())
+                ->whereDate('income_date', '<=', $filters['end']->toDateString())
                 ->when($filters['company_id'], fn ($q) => $q->where('company_id', $filters['company_id']))
                 ->when($filters['branch_id'] || ! $user->isSuperAdmin(), fn ($q) => $q->whereIn('branch_id', $filters['branch_ids'] === [] ? [-1] : $filters['branch_ids']))
                 ->sum('amount');
@@ -309,7 +310,8 @@ class DashboardQueryService
 
         if (Schema::hasTable('expenses')) {
             $exp = DB::table('expenses')
-                ->whereBetween('expense_date', [$filters['start']->toDateString(), $filters['end']->toDateString()])
+                ->whereDate('expense_date', '>=', $filters['start']->toDateString())
+                ->whereDate('expense_date', '<=', $filters['end']->toDateString())
                 ->when($filters['company_id'], fn ($q) => $q->where('company_id', $filters['company_id']))
                 ->when($filters['branch_id'] || ! $user->isSuperAdmin(), fn ($q) => $q->whereIn('branch_id', $filters['branch_ids'] === [] ? [-1] : $filters['branch_ids']))
                 ->sum('amount');
@@ -404,14 +406,16 @@ class DashboardQueryService
             if ($canViewFinancials) {
                 $rev = Schema::hasTable('incomes')
                     ? (float) DB::table('incomes')
-                        ->whereBetween('income_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+                        ->whereDate('income_date', '>=', $monthStart->toDateString())
+                        ->whereDate('income_date', '<=', $monthEnd->toDateString())
                         ->when($filters['company_id'], fn ($q) => $q->where('company_id', $filters['company_id']))
                         ->sum('amount')
                     : 0.0;
 
                 $exp = Schema::hasTable('expenses')
                     ? (float) DB::table('expenses')
-                        ->whereBetween('expense_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+                        ->whereDate('expense_date', '>=', $monthStart->toDateString())
+                        ->whereDate('expense_date', '<=', $monthEnd->toDateString())
                         ->when($filters['company_id'], fn ($q) => $q->where('company_id', $filters['company_id']))
                         ->sum('amount')
                     : 0.0;
