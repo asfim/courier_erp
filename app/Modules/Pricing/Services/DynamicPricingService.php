@@ -40,11 +40,19 @@ class DynamicPricingService
             : ($merchant?->company_id ?? $receiverArea?->deliveryZone?->company_id);
         $originBranchId = ! empty($input['origin_branch_id']) ? (int) $input['origin_branch_id'] : null;
 
+        $allowedZones = ['inside_city', 'sub_city', 'sub_urban', 'outside_city', 'remote', 'nationwide'];
+        $requestedZone = ! empty($input['zone_type']) && in_array($input['zone_type'], $allowedZones, true)
+            ? (string) $input['zone_type']
+            : null;
+
         $zoneType = 'inside_city';
         $baseRate = '60.00';
         $extraKgRate = '15.00';
 
-        if ($receiverArea?->is_remote) {
+        if (! empty($input['force_zone']) && $requestedZone !== null) {
+            $zoneType = $requestedZone;
+            [$baseRate, $extraKgRate] = $this->defaultRatesForZone($zoneType);
+        } elseif ($receiverArea?->is_remote) {
             $zoneType = 'remote';
             $baseRate = '150.00';
             $extraKgRate = '35.00';
@@ -61,18 +69,9 @@ class DynamicPricingService
             $zoneType = 'outside_city';
             $baseRate = '120.00';
             $extraKgRate = '25.00';
-        } elseif (! empty($input['zone_type']) && in_array($input['zone_type'], ['inside_city', 'sub_city', 'outside_city', 'remote', 'nationwide'], true)) {
-            $zoneType = (string) $input['zone_type'];
-            if ($zoneType === 'outside_city') {
-                $baseRate = '120.00';
-                $extraKgRate = '25.00';
-            } elseif ($zoneType === 'remote') {
-                $baseRate = '150.00';
-                $extraKgRate = '35.00';
-            } elseif ($zoneType === 'sub_city') {
-                $baseRate = '85.00';
-                $extraKgRate = '20.00';
-            }
+        } elseif ($requestedZone !== null) {
+            $zoneType = $requestedZone;
+            [$baseRate, $extraKgRate] = $this->defaultRatesForZone($zoneType);
         }
 
         $pricingRule = $this->resolvePricingRule(
@@ -258,6 +257,19 @@ class DynamicPricingService
                 'merchant_id' => $merchant?->id,
             ],
         ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function defaultRatesForZone(string $zoneType): array
+    {
+        return match ($zoneType) {
+            'outside_city' => ['120.00', '25.00'],
+            'remote' => ['150.00', '35.00'],
+            'sub_city', 'sub_urban' => ['85.00', '20.00'],
+            default => ['60.00', '15.00'],
+        };
     }
 
     private function resolvePricingRule(

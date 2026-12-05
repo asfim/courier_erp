@@ -4,7 +4,10 @@ namespace App\Modules\Parcel\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Services\AccessScopeService;
+use App\Modules\Location\Models\Area;
+use App\Modules\Location\Models\District;
 use App\Modules\Location\Models\Division;
+use App\Modules\Location\Models\Upazila;
 use App\Modules\Merchant\Models\Merchant;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Parcel\Http\Requests\StoreParcelRequest;
@@ -76,33 +79,19 @@ class ParcelController extends Controller
 
         $duplicate = null;
         if ($request->filled('duplicate')) {
-            $candidate = Parcel::query()->find((int) $request->input('duplicate'));
+            $candidate = Parcel::query()->with('charge')->find((int) $request->input('duplicate'));
             if ($candidate && $user->can('view', $candidate)) {
                 $duplicate = $candidate;
             }
         }
 
-        $activeMerchant = $user->hasRole('Merchant') ? $user->merchant : null;
-        if ($user->hasRole('Merchant') && ! $activeMerchant) {
-            abort(403, 'No merchant profile is linked to your account.');
-        }
-
-        return view('modules.parcel.create', [
-            'companies' => $this->scopeService->accessibleCompanies($user),
-            'originBranches' => $this->scopeService->accessibleBranches($user),
-            'destinationBranches' => Branch::query()
-                ->when(! $user->isSuperAdmin(), fn ($q) => $q->where('company_id', $user->company_id))
-                ->where('operating_status', 'active')
-                ->orderBy('name')
-                ->get(),
-            'merchants' => $activeMerchant
-                ? collect([$activeMerchant])
-                : Merchant::query()->accessibleBy($user)->where('status', 'active')->orderBy('business_name')->get(),
-            'divisions' => Division::query()->where('status', 'active')->orderBy('name')->get(),
-            'duplicate' => $duplicate,
-            'activeMerchant' => $activeMerchant,
-            'idempotencyKey' => (string) Str::uuid(),
-        ]);
+        return view('modules.parcel.create', array_merge(
+            $this->bookingFormContext($request, $duplicate),
+            [
+                'duplicate' => $duplicate,
+                'idempotencyKey' => (string) Str::uuid(),
+            ],
+        ));
     }
 
     public function store(StoreParcelRequest $request): RedirectResponse
@@ -120,6 +109,7 @@ class ParcelController extends Controller
             $data['merchant_id'] = $merchant->id;
             $data['origin_branch_id'] = $merchant->assigned_branch_id
                 ?? Branch::query()->where('company_id', $merchant->company_id)->value('id');
+            $this->stripManualChargeOverrides($data);
             $source = 'merchant_portal';
         } else {
             $companyId = (int) ($data['company_id'] ?: ($this->scopeService->activeCompanyId($user) ?? $user->company_id));
@@ -269,23 +259,43 @@ class ParcelController extends Controller
     public function edit(Request $request, Parcel $parcel): View
     {
         $this->authorize('update', $parcel);
-        $user = $request->user();
+        $parcel->load('charge');
 
-        return view('modules.parcel.edit', [
-            'parcel' => $parcel->load('charge'),
-            'destinationBranches' => Branch::query()->where('company_id', $parcel->company_id)->where('operating_status', 'active')->orderBy('name')->get(),
-            'divisions' => Division::query()->where('status', 'active')->orderBy('name')->get(),
-        ]);
+        return view('modules.parcel.edit', array_merge(
+            $this->bookingFormContext($request, $parcel),
+            ['parcel' => $parcel],
+        ));
     }
 
     public function update(UpdateParcelRequest $request, Parcel $parcel): RedirectResponse
     {
         $this->authorize('update', $parcel);
+        $user = $request->user();
+        $data = $request->validated();
+
+        if ($user->hasRole('Merchant')) {
+            $data['company_id'] = $parcel->company_id;
+            $data['origin_branch_id'] = $parcel->origin_branch_id;
+            $data['merchant_id'] = $parcel->merchant_id;
+            $this->stripManualChargeOverrides($data);
+        } else {
+            $companyId = (int) ($data['company_id'] ?: $parcel->company_id);
+            $originBranchId = (int) ($data['origin_branch_id'] ?: $parcel->origin_branch_id);
+            if (! $user->canAccessCompany($companyId) || ! $user->canAccessBranch($originBranchId)) {
+                abort(403, 'Unauthorized company or origin branch.');
+            }
+            $data['company_id'] = $companyId;
+            $data['origin_branch_id'] = $originBranchId;
+        }
+
+        if ($request->hasFile('parcel_image')) {
+            $data['image_path'] = $request->file('parcel_image')->store('parcels/images', 'public');
+        }
 
         try {
-            $this->bookingService->updateBooking($parcel, $request->validated(), $request->user());
+            $this->bookingService->updateBooking($parcel, $data, $user);
         } catch (\DomainException $e) {
-            return back()->withErrors(['booking' => $e->getMessage()]);
+            return back()->withErrors(['booking' => $e->getMessage()])->withInput();
         }
 
         return redirect()->route('parcels.show', $parcel)->with('success', 'Parcel booking updated.');
@@ -403,13 +413,24 @@ class ParcelController extends Controller
 
     public function estimateCharge(Request $request): JsonResponse
     {
-        $merchant = $request->filled('merchant_id')
-            ? Merchant::query()->find((int) $request->input('merchant_id'))
-            : ($request->user()->hasRole('Merchant') ? $request->user()->merchant : null);
+        $user = $request->user();
+        $merchant = null;
+
+        if ($user->hasRole('Merchant')) {
+            $merchant = $user->merchant;
+        } elseif ($request->filled('merchant_id')) {
+            $candidate = Merchant::query()->find((int) $request->input('merchant_id'));
+            if ($candidate && $user->canAccessCompany($candidate->company_id)) {
+                $merchant = $candidate;
+            }
+        }
 
         $input = $request->all();
+        if (! empty($input['company_id']) && ! $user->canAccessCompany((int) $input['company_id'])) {
+            unset($input['company_id']);
+        }
         if (empty($input['company_id'])) {
-            $input['company_id'] = $merchant?->company_id ?? $this->scopeService->activeCompanyId($request->user()) ?? $request->user()?->company_id;
+            $input['company_id'] = $merchant?->company_id ?? $this->scopeService->activeCompanyId($user) ?? $user?->company_id;
         }
 
         $estimate = $this->estimator->calculate($input, $merchant);
@@ -505,5 +526,83 @@ class ParcelController extends Controller
             }
             fclose($out);
         }, 'parcels_export_'.now()->format('Ymd_His').'.csv');
+    }
+
+    /**
+     * Build shared reference datasets for parcel create and edit forms.
+     *
+     * @return array<string, mixed>
+     */
+    private function bookingFormContext(Request $request, ?Parcel $sourceParcel = null): array
+    {
+        $user = $request->user();
+        $activeMerchant = $user->hasRole('Merchant') ? $user->merchant : null;
+        if ($user->hasRole('Merchant') && ! $activeMerchant) {
+            abort(403, 'No merchant profile is linked to your account.');
+        }
+
+        $companies = $this->scopeService->accessibleCompanies($user);
+        $selectedCompanyId = (int) ($request->old('company_id')
+            ?? $sourceParcel?->company_id
+            ?? $this->scopeService->activeCompanyId($user)
+            ?? $user->company_id
+            ?? $companies->first()?->id
+            ?? 0);
+
+        $receiverDivisionId = (int) ($request->old('receiver_division_id') ?? $sourceParcel?->receiver_division_id ?? 0);
+        $receiverDistrictId = (int) ($request->old('receiver_district_id') ?? $sourceParcel?->receiver_district_id ?? 0);
+        $receiverUpazilaId = (int) ($request->old('receiver_upazila_id') ?? $sourceParcel?->receiver_upazila_id ?? 0);
+
+        return [
+            'companies' => $companies,
+            'selectedCompanyId' => $selectedCompanyId,
+            'originBranches' => $this->scopeService->accessibleBranches($user),
+            'destinationBranches' => Branch::query()
+                ->when(! $user->isSuperAdmin(), fn ($q) => $q->where('company_id', $user->company_id))
+                ->where('operating_status', 'active')
+                ->orderBy('name')
+                ->get(),
+            'merchants' => $activeMerchant
+                ? collect([$activeMerchant])
+                : Merchant::query()->accessibleBy($user)->where('status', 'active')->orderBy('business_name')->get(),
+            'divisions' => Division::query()->where('status', 'active')->orderBy('name')->get(),
+            'districts' => District::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
+            'receiverDistricts' => $receiverDivisionId
+                ? District::query()->where('division_id', $receiverDivisionId)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'receiverUpazilas' => $receiverDistrictId
+                ? Upazila::query()->where('district_id', $receiverDistrictId)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'receiverAreas' => $receiverUpazilaId
+                ? Area::query()->where('upazila_id', $receiverUpazilaId)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'activeMerchant' => $activeMerchant,
+        ];
+    }
+
+    /**
+     * Prevent merchant portal bookings from supplying manual charge overrides.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function stripManualChargeOverrides(array &$data): void
+    {
+        unset(
+            $data['pricing_zone'],
+            $data['delivery_charge'],
+            $data['extra_weight_charge'],
+            $data['cod_charge'],
+            $data['fragile_charge'],
+            $data['express_charge'],
+            $data['packaging_charge'],
+            $data['insurance_charge'],
+            $data['remote_charge'],
+            $data['surcharges_total'],
+            $data['discount_amount'],
+            $data['total_charge'],
+            $data['merchant_net_payable'],
+            $data['charge_form_mode'],
+            $data['manual_charge_fields'],
+        );
     }
 }

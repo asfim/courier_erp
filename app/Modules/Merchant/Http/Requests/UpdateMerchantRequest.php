@@ -43,6 +43,7 @@ class UpdateMerchantRequest extends FormRequest
             'trade_license_number' => ['nullable', 'string', 'max:80'],
             'nid_document' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
             'trade_license' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
+            'status' => ['nullable', Rule::in(array_keys(Merchant::STATUSES))],
         ];
     }
 }

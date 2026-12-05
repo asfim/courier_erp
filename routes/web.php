@@ -21,6 +21,7 @@ use App\Modules\Identity\Http\Controllers\RoleController;
 use App\Modules\Identity\Http\Controllers\UserController;
 use App\Modules\Location\Http\Controllers\LocationController;
 use App\Modules\Merchant\Http\Controllers\MerchantController;
+use App\Modules\Organization\Http\Controllers\BookingSetupController;
 use App\Modules\Organization\Http\Controllers\BranchController;
 use App\Modules\Organization\Http\Controllers\CompanyController;
 use App\Modules\Organization\Http\Controllers\DepartmentController;
@@ -72,6 +73,7 @@ Route::middleware(['auth', 'active', '2fa', 'password.changed'])->group(function
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/context/switch', [ContextSwitchController::class, 'switch'])->name('context.switch');
 
+    Route::get('booking-setup', [BookingSetupController::class, 'index'])->name('booking-setup.index');
     Route::resource('companies', CompanyController::class);
     Route::resource('branches', BranchController::class);
     Route::post('branches/{branch}/assign-users', [BranchController::class, 'assignUsers'])->name('branches.assign-users');

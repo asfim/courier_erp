@@ -3,6 +3,7 @@
 namespace App\Modules\Organization\Models;
 
 use App\Models\User;
+use App\Modules\Merchant\Models\Merchant;
 use App\Modules\System\Models\Setting;
 use App\Support\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -52,5 +53,10 @@ class Company extends Model
     public function settings(): HasMany
     {
         return $this->hasMany(Setting::class);
+    }
+
+    public function merchants(): HasMany
+    {
+        return $this->hasMany(Merchant::class);
     }
 }

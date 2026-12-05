@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Organization\Http\Requests\StoreCompanyRequest;
 use App\Modules\Organization\Http\Requests\UpdateCompanyRequest;
 use App\Modules\Organization\Models\Company;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -40,7 +41,7 @@ class CompanyController extends Controller
         return view('modules.organization.companies.create');
     }
 
-    public function store(StoreCompanyRequest $request): RedirectResponse
+    public function store(StoreCompanyRequest $request): RedirectResponse|JsonResponse
     {
         $this->authorize('create', Company::class);
         $data = $request->validated();
@@ -51,13 +52,45 @@ class CompanyController extends Controller
 
         $company = Company::create($data);
 
-        return redirect()->route('companies.show', $company)
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Company {$company->name} created successfully.",
+                'company' => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'code' => $company->code,
+                    'status' => $company->status,
+                ],
+            ], 201);
+        }
+
+        return $this->safeRedirect($request, route('companies.show', $company))
             ->with('success', "Company {$company->name} created successfully.");
     }
 
-    public function show(Company $company): View
+    public function show(Request $request, Company $company): View|JsonResponse
     {
         $this->authorize('view', $company);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'company' => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'code' => $company->code,
+                    'phone' => $company->phone,
+                    'email' => $company->email,
+                    'website' => $company->website,
+                    'registration_number' => $company->registration_number,
+                    'tax_number' => $company->tax_number,
+                    'currency' => $company->currency,
+                    'timezone' => $company->timezone,
+                    'status' => $company->status,
+                    'address' => $company->address,
+                ],
+            ]);
+        }
+
         $company->loadCount(['branches', 'departments', 'users']);
         $branches = $company->branches()->with('manager:id,name')->orderBy('name')->paginate(10);
 
@@ -71,7 +104,7 @@ class CompanyController extends Controller
         return view('modules.organization.companies.edit', compact('company'));
     }
 
-    public function update(UpdateCompanyRequest $request, Company $company): RedirectResponse
+    public function update(UpdateCompanyRequest $request, Company $company): RedirectResponse|JsonResponse
     {
         $this->authorize('update', $company);
         $data = $request->validated();
@@ -85,16 +118,32 @@ class CompanyController extends Controller
 
         $company->update($data);
 
-        return redirect()->route('companies.show', $company)
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Company {$company->name} updated successfully.",
+                'company' => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'code' => $company->code,
+                    'status' => $company->status,
+                ],
+            ]);
+        }
+
+        return $this->safeRedirect($request, route('companies.show', $company))
             ->with('success', "Company {$company->name} updated successfully.");
     }
 
-    public function destroy(Company $company): RedirectResponse
+    public function destroy(Request $request, Company $company): RedirectResponse|JsonResponse
     {
         $this->authorize('delete', $company);
         $company->delete();
 
-        return redirect()->route('companies.index')
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Company archived successfully.']);
+        }
+
+        return $this->safeRedirect($request, route('companies.index'))
             ->with('success', 'Company archived successfully.');
     }
 }

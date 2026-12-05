@@ -11,6 +11,8 @@ use App\Modules\Merchant\Http\Requests\StoreMerchantRequest;
 use App\Modules\Merchant\Http\Requests\UpdateMerchantRequest;
 use App\Modules\Merchant\Models\Merchant;
 use App\Modules\Merchant\Models\MerchantAddress;
+use App\Modules\Organization\Models\Branch;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +62,7 @@ class MerchantController extends Controller
         ]);
     }
 
-    public function store(StoreMerchantRequest $request): RedirectResponse
+    public function store(StoreMerchantRequest $request): RedirectResponse|JsonResponse
     {
         $this->authorize('create', Merchant::class);
         $actor = $request->user();
@@ -71,9 +73,30 @@ class MerchantController extends Controller
             abort(403);
         }
 
-        if (! empty($data['assigned_branch_id']) && ! $actor->canAccessBranch((int) $data['assigned_branch_id'])) {
-            abort(403, 'Unauthorized branch assignment.');
+        if (! empty($data['assigned_branch_id'])) {
+            if (! $actor->canAccessBranch((int) $data['assigned_branch_id'])) {
+                abort(403, 'Unauthorized branch assignment.');
+            }
+            $assignedBranch = Branch::query()->find((int) $data['assigned_branch_id']);
+            if (! $assignedBranch || (int) $assignedBranch->company_id !== $companyId) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Selected branch does not belong to the selected company.',
+                        'errors' => ['assigned_branch_id' => ['Selected branch does not belong to the selected company.']],
+                    ], 422);
+                }
+
+                return back()->withErrors(['assigned_branch_id' => 'Selected branch does not belong to the selected company.'])->withInput();
+            }
         }
+
+        $defaultBranchId = Branch::query()
+            ->where('company_id', $companyId)
+            ->where('operating_status', 'active')
+            ->value('id');
+        $assignedBranchId = ! empty($data['assigned_branch_id'])
+            ? (int) $data['assigned_branch_id']
+            : (((int) ($actor->primaryBranch?->company_id ?? 0) === $companyId) ? $actor->primary_branch_id : $defaultBranchId);
 
         if ($request->hasFile('nid_document')) {
             $data['nid_document_path'] = $request->file('nid_document')->store('merchants/docs', 'public');
@@ -82,7 +105,7 @@ class MerchantController extends Controller
             $data['trade_license_path'] = $request->file('trade_license')->store('merchants/docs', 'public');
         }
 
-        $merchant = DB::transaction(function () use ($data, $companyId, $actor, $request): Merchant {
+        $merchant = DB::transaction(function () use ($data, $companyId, $assignedBranchId, $actor, $request): Merchant {
             $portalUserId = null;
             if ($request->boolean('create_portal_user') && ! empty($data['email'])) {
                 $existingUser = User::query()->where('email', strtolower($data['email']))->first();
@@ -92,7 +115,7 @@ class MerchantController extends Controller
                 } else {
                     $portalUser = User::create([
                         'company_id' => $companyId,
-                        'primary_branch_id' => $data['assigned_branch_id'] ?? null,
+                        'primary_branch_id' => $assignedBranchId,
                         'name' => $data['owner_name'],
                         'user_type' => 'merchant',
                         'email' => strtolower($data['email']),
@@ -117,7 +140,7 @@ class MerchantController extends Controller
 
             $merchant = Merchant::create([
                 'company_id' => $companyId,
-                'assigned_branch_id' => $data['assigned_branch_id'] ?? $actor->primary_branch_id,
+                'assigned_branch_id' => $assignedBranchId,
                 'user_id' => $portalUserId,
                 'merchant_code' => $code,
                 'business_name' => $data['business_name'],
@@ -167,13 +190,57 @@ class MerchantController extends Controller
             return $merchant;
         });
 
-        return redirect()->route('merchants.show', $merchant)
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Merchant {$merchant->business_name} ({$merchant->merchant_code}) registered successfully.",
+                'merchant' => [
+                    'id' => $merchant->id,
+                    'company_id' => $merchant->company_id,
+                    'assigned_branch_id' => $merchant->assigned_branch_id,
+                    'merchant_code' => $merchant->merchant_code,
+                    'business_name' => $merchant->business_name,
+                    'phone' => $merchant->phone,
+                    'address' => $merchant->address,
+                    'district_id' => $merchant->district_id,
+                    'status' => $merchant->status,
+                ],
+            ], 201);
+        }
+
+        return $this->safeRedirect($request, route('merchants.show', $merchant))
             ->with('success', "Merchant {$merchant->business_name} ({$merchant->merchant_code}) registered successfully.");
     }
 
-    public function show(Merchant $merchant): View
+    public function show(Request $request, Merchant $merchant): View|JsonResponse
     {
         $this->authorize('view', $merchant);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'merchant' => [
+                    'id' => $merchant->id,
+                    'company_id' => $merchant->company_id,
+                    'assigned_branch_id' => $merchant->assigned_branch_id,
+                    'merchant_code' => $merchant->merchant_code,
+                    'business_name' => $merchant->business_name,
+                    'owner_name' => $merchant->owner_name,
+                    'business_type' => $merchant->business_type,
+                    'phone' => $merchant->phone,
+                    'alternative_phone' => $merchant->alternative_phone,
+                    'email' => $merchant->email,
+                    'district_id' => $merchant->district_id,
+                    'address' => $merchant->address,
+                    'settlement_cycle' => $merchant->settlement_cycle,
+                    'cod_charge_percent' => (string) $merchant->cod_charge_percent,
+                    'return_charge_percent' => (string) $merchant->return_charge_percent,
+                    'default_inside_city_charge' => $merchant->default_inside_city_charge !== null ? (string) $merchant->default_inside_city_charge : null,
+                    'mobile_banking_provider' => $merchant->mobile_banking_provider,
+                    'mobile_banking_number' => $merchant->mobile_banking_number,
+                    'status' => $merchant->status,
+                ],
+            ]);
+        }
+
         $merchant->load(['company', 'assignedBranch', 'user', 'division', 'district', 'upazila', 'area', 'addresses.district']);
 
         $parcels = $merchant->parcels()->with('charge')->latest('id')->paginate(10);
@@ -199,13 +266,33 @@ class MerchantController extends Controller
         ]);
     }
 
-    public function update(UpdateMerchantRequest $request, Merchant $merchant): RedirectResponse
+    public function update(UpdateMerchantRequest $request, Merchant $merchant): RedirectResponse|JsonResponse
     {
         $this->authorize('update', $merchant);
+        $actor = $request->user();
         $data = $request->validated();
 
-        if ($request->user()->hasRole('Merchant')) {
-            unset($data['assigned_branch_id'], $data['cod_charge_percent'], $data['return_charge_percent'], $data['default_inside_city_charge']);
+        if ($actor->hasRole('Merchant')) {
+            unset($data['assigned_branch_id'], $data['cod_charge_percent'], $data['return_charge_percent'], $data['default_inside_city_charge'], $data['status']);
+        } elseif (! empty($data['assigned_branch_id'])) {
+            if (! $actor->canAccessBranch((int) $data['assigned_branch_id'])) {
+                abort(403, 'Unauthorized branch assignment.');
+            }
+            $assignedBranch = Branch::query()->find((int) $data['assigned_branch_id']);
+            if (! $assignedBranch || (int) $assignedBranch->company_id !== (int) $merchant->company_id) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Selected branch does not belong to this merchant company.',
+                        'errors' => ['assigned_branch_id' => ['Selected branch does not belong to this merchant company.']],
+                    ], 422);
+                }
+
+                return back()->withErrors(['assigned_branch_id' => 'Selected branch does not belong to this merchant company.'])->withInput();
+            }
+        }
+
+        if (empty($data['status'])) {
+            unset($data['status']);
         }
 
         if ($request->hasFile('nid_document')) {
@@ -217,7 +304,24 @@ class MerchantController extends Controller
 
         $merchant->update($data);
 
-        return redirect()->route('merchants.show', $merchant)->with('success', 'Merchant profile updated.');
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Merchant {$merchant->business_name} updated successfully.",
+                'merchant' => [
+                    'id' => $merchant->id,
+                    'company_id' => $merchant->company_id,
+                    'assigned_branch_id' => $merchant->assigned_branch_id,
+                    'merchant_code' => $merchant->merchant_code,
+                    'business_name' => $merchant->business_name,
+                    'phone' => $merchant->phone,
+                    'address' => $merchant->address,
+                    'district_id' => $merchant->district_id,
+                    'status' => $merchant->status,
+                ],
+            ]);
+        }
+
+        return $this->safeRedirect($request, route('merchants.show', $merchant))->with('success', 'Merchant profile updated.');
     }
 
     public function approve(Request $request, Merchant $merchant): RedirectResponse
@@ -276,11 +380,15 @@ class MerchantController extends Controller
         return back()->with('success', 'Pickup address added.');
     }
 
-    public function destroy(Merchant $merchant): RedirectResponse
+    public function destroy(Request $request, Merchant $merchant): RedirectResponse|JsonResponse
     {
         $this->authorize('delete', $merchant);
         $merchant->delete();
 
-        return redirect()->route('merchants.index')->with('success', 'Merchant archived.');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Merchant archived.']);
+        }
+
+        return $this->safeRedirect($request, route('merchants.index'))->with('success', 'Merchant archived.');
     }
 }

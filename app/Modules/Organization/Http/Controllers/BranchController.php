@@ -9,6 +9,7 @@ use App\Modules\Identity\Services\AuditLogger;
 use App\Modules\Organization\Http\Requests\StoreBranchRequest;
 use App\Modules\Organization\Http\Requests\UpdateBranchRequest;
 use App\Modules\Organization\Models\Branch;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class BranchController extends Controller
         return view('modules.organization.branches.create', compact('companies', 'managers'));
     }
 
-    public function store(StoreBranchRequest $request): RedirectResponse
+    public function store(StoreBranchRequest $request): RedirectResponse|JsonResponse
     {
         $this->authorize('create', Branch::class);
         $user = $request->user();
@@ -72,13 +73,50 @@ class BranchController extends Controller
         $data['is_head_office'] = $request->boolean('is_head_office');
         $branch = Branch::create($data);
 
-        return redirect()->route('branches.show', $branch)
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Branch {$branch->name} created successfully.",
+                'branch' => [
+                    'id' => $branch->id,
+                    'company_id' => $branch->company_id,
+                    'name' => $branch->name,
+                    'code' => $branch->code,
+                    'branch_type' => $branch->branch_type,
+                    'operating_status' => $branch->operating_status,
+                ],
+            ], 201);
+        }
+
+        return $this->safeRedirect($request, route('branches.show', $branch))
             ->with('success', "Branch {$branch->name} created successfully.");
     }
 
-    public function show(Request $request, Branch $branch): View
+    public function show(Request $request, Branch $branch): View|JsonResponse
     {
         $this->authorize('view', $branch);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'branch' => [
+                    'id' => $branch->id,
+                    'company_id' => $branch->company_id,
+                    'name' => $branch->name,
+                    'code' => $branch->code,
+                    'branch_type' => $branch->branch_type,
+                    'operating_status' => $branch->operating_status,
+                    'phone' => $branch->phone,
+                    'alternative_phone' => $branch->alternative_phone,
+                    'email' => $branch->email,
+                    'division' => $branch->division,
+                    'district' => $branch->district,
+                    'upazila' => $branch->upazila,
+                    'area' => $branch->area,
+                    'address' => $branch->address,
+                    'is_head_office' => (bool) $branch->is_head_office,
+                ],
+            ]);
+        }
+
         $branch->load(['company', 'manager', 'departments']);
 
         $assignedUsers = $branch->users()->with('roles')->orderBy('name')->get();
@@ -106,7 +144,7 @@ class BranchController extends Controller
         return view('modules.organization.branches.edit', compact('branch', 'companies', 'managers'));
     }
 
-    public function update(UpdateBranchRequest $request, Branch $branch): RedirectResponse
+    public function update(UpdateBranchRequest $request, Branch $branch): RedirectResponse|JsonResponse
     {
         $this->authorize('update', $branch);
         $user = $request->user();
@@ -119,7 +157,21 @@ class BranchController extends Controller
         $data['is_head_office'] = $request->boolean('is_head_office');
         $branch->update($data);
 
-        return redirect()->route('branches.show', $branch)
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Branch {$branch->name} updated successfully.",
+                'branch' => [
+                    'id' => $branch->id,
+                    'company_id' => $branch->company_id,
+                    'name' => $branch->name,
+                    'code' => $branch->code,
+                    'branch_type' => $branch->branch_type,
+                    'operating_status' => $branch->operating_status,
+                ],
+            ]);
+        }
+
+        return $this->safeRedirect($request, route('branches.show', $branch))
             ->with('success', "Branch {$branch->name} updated successfully.");
     }
 
@@ -167,12 +219,16 @@ class BranchController extends Controller
         return back()->with('success', 'Staff assigned to branch successfully.');
     }
 
-    public function destroy(Branch $branch): RedirectResponse
+    public function destroy(Request $request, Branch $branch): RedirectResponse|JsonResponse
     {
         $this->authorize('delete', $branch);
         $branch->delete();
 
-        return redirect()->route('branches.index')
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Branch archived successfully.']);
+        }
+
+        return $this->safeRedirect($request, route('branches.index'))
             ->with('success', 'Branch archived successfully.');
     }
 }

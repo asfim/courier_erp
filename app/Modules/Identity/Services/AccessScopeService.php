@@ -277,6 +277,19 @@ class AccessScopeService
                 ],
             ],
             [
+                'heading' => 'Booking Masters',
+                'items' => [
+                    [
+                        'label' => 'Company, Branch & Merchant',
+                        'icon' => 'bi-sliders2-vertical',
+                        'route' => 'booking-setup.index',
+                        'active' => 'booking-setup.*',
+                        'visible' => ! $user->hasAnyRole(['Merchant', 'Customer'])
+                            && ($user->can('companies.view') || $user->can('branches.view') || $user->can('merchants.view')),
+                    ],
+                ],
+            ],
+            [
                 'heading' => 'Organization',
                 'items' => [
                     [
